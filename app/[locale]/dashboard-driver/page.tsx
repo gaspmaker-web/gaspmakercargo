@@ -128,9 +128,10 @@ const driverVehicle = await prisma.driverVehicle.findFirst({
   }
 
   // 2️⃣ Reglas para CONSOLIDADOS
+  const isMainWebDriver = session.user.email === 'driver@gaspmakercargo.com';
   const consolidationOrConditions: any[] = [
-      ...packageOrConditions,
-      { destinationCountryCode: driverZone }
+      ...(isMainWebDriver ? [{ serviceType: 'LOCAL_DELIVERY' }] : []),
+      { destinationCountryCode: driverZone.toLowerCase(), serviceType: { not: 'LOCAL_DELIVERY' } },
   ];
 
   // 3. BUSCAR CONSOLIDACIONES
