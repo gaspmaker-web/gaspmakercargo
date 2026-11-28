@@ -89,13 +89,17 @@ export async function POST(req: Request) {
       }
 
       // Crear envío maestro
-      const user = await tx.user.findUnique({ 
-          where: { id: userId }, 
-          // 🔥 CORRECCIÓN 2: Intentamos traer campos que puedan indicar idioma (si existen en tu schema)
-          select: { countryCode: true, name: true, email: true } 
-      });
-      
-      const countryCode = user?.countryCode || 'GMC';
+    const user = await tx.user.findUnique({ 
+    where: { id: userId }, 
+    select: { countryCode: true, name: true, email: true } 
+});
+
+const defaultAddress = await tx.address.findFirst({
+    where: { userId: userId, isDefault: true },
+    select: { country: true, countryCode: true }
+});
+
+const countryCode = (defaultAddress?.countryCode || defaultAddress?.country || user?.countryCode || 'GMC').toLowerCase();
       const masterTracking = `M-${countryCode}-${nanoid()}`;
 
       const initialStatus = (isAdmin && finalWeight) ? "EN_ALMACEN" : "SOLICITUD_CONSOLIDACION";
