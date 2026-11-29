@@ -137,7 +137,8 @@ select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true
     const packagesInMiami = packagesWithFees.filter(p => ['RECIBIDO','EN_BODEGA','DISPONIBLE'].includes(p.status)).length;
     const inTransitShipments = shipments.filter(s => ['EN_CAMINO','EN_REPARTO','EN_RUTA','LISTO_PARA_ENVIO','PAGADO','DESPACHADO','ENVIADO','EN_TRANSITO'].includes(s.status));
     const inTransit = inTransitShipments.reduce((sum, s) => sum + s.packages.length, 0);
-    const atDestination = shipments.filter(s => s.status === 'EN_DESTINO').length;
+    const DELIVERED_STATUSES = ['ENTREGADO', 'DELIVERED', 'COMPLETADO'];
+    const atDestination = shipments.filter(s => s.status === 'EN_DESTINO' || DELIVERED_STATUSES.includes(s.status)).length + deliveredSoloPackages.length + (await prisma.pickupRequest.count({ where: { userId: user.id, status: { in: DELIVERED_STATUSES } } }));
     const pendingPickups = pickups.filter(p => ['PENDIENTE','PAGADO','ACEPTADO'].includes(p.status)).length;
     const blockedPackages = packagesWithFees.filter(p => p.isBlocked).length;
     const blockedPkgs = packagesWithFees.filter(p => p.isBlocked);
