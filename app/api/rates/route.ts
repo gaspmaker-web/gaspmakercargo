@@ -83,31 +83,31 @@ function getDeliveryDaysByCarrier(carrier: string, service: string): string {
   const s = (service || '').toUpperCase();
 
   if (c.includes('DHL')) {
-    if (s.includes('EXPRESS_WORLDWIDE') || s.includes('EXPRESS WORLDWIDE')) return '4-6 days (incl. customs)';
-    if (s.includes('EXPRESS_EASY') || s.includes('EXPRESS EASY'))           return '5-7 days (incl. customs)';
-    if (s.includes('ECONOMY'))                                               return '7-10 days (incl. customs)';
-    return '4-6 days (incl. customs)';
+    if (s.includes('EXPRESS_WORLDWIDE') || s.includes('EXPRESS WORLDWIDE')) return '4-6 days (+ customs at dest.)';
+    if (s.includes('EXPRESS_EASY') || s.includes('EXPRESS EASY'))           return '5-7 days (+ customs at dest.)';
+    if (s.includes('ECONOMY'))                                               return '7-10 days (+ customs at dest.)';
+    return '4-6 days (+ customs at dest.)';
   }
   if (c.includes('UPS')) {
-    if (s.includes('EXPEDITED'))   return '5-7 days (incl. customs)';
-    if (s.includes('SAVER'))       return '6-8 days (incl. customs)';
-    if (s.includes('EXPRESS_PLUS') || s.includes('EXPRESS PLUS')) return '3-5 days (incl. customs)';
-    if (s.includes('EXPRESS') && !s.includes('SAVER')) return '4-6 days (incl. customs)';
-    if (s.includes('STANDARD'))    return '7-10 days (incl. customs)';
-    return '5-7 days (incl. customs)';
+    if (s.includes('EXPEDITED'))   return '5-7 days (+ customs at dest.)';
+    if (s.includes('SAVER'))       return '6-8 days (+ customs at dest.)';
+    if (s.includes('EXPRESS_PLUS') || s.includes('EXPRESS PLUS')) return '3-5 days (+ customs at dest.)';
+    if (s.includes('EXPRESS') && !s.includes('SAVER')) return '4-6 days (+ customs at dest.)';
+    if (s.includes('STANDARD'))    return '7-10 days (+ customs at dest.)';
+    return '5-7 days (+ customs at dest.)';
   }
   if (c.includes('FEDEX')) {
-    if (s.includes('PRIORITY'))  return '3-5 days (incl. customs)';
-    if (s.includes('ECONOMY'))   return '7-10 days (incl. customs)';
-    if (s.includes('FIRST'))     return '3-4 days (incl. customs)';
-    return '4-7 days (incl. customs)';
+    if (s.includes('PRIORITY'))  return '3-5 days (+ customs at dest.)';
+    if (s.includes('ECONOMY'))   return '7-10 days (+ customs at dest.)';
+    if (s.includes('FIRST'))     return '3-4 days (+ customs at dest.)';
+    return '4-7 days (+ customs at dest.)';
   }
   if (c.includes('USPS')) {
-    if (s.includes('EXPRESS'))   return '5-8 days (incl. customs)';
-    if (s.includes('PRIORITY'))  return '8-12 days (incl. customs)';
-    return '10-14 days (incl. customs)';
+    if (s.includes('EXPRESS'))   return '5-8 days (+ customs at dest.)';
+    if (s.includes('PRIORITY'))  return '8-12 days (+ customs at dest.)';
+    return '10-14 days (+ customs at dest.)';
   }
-  return '5-10 days (incl. customs)';
+  return '5-10 days (+ customs at dest.)';
 }
 
 // ==========================================
