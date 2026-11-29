@@ -78,9 +78,15 @@ export async function GET(req: Request) {
     dbUser.referralCode = await ensureReferralCode(prisma, dbUser);
 
     const allPackages = await prisma.package.findMany({
-      where: { userId: user.id, consolidatedShipmentId: null },
+      where: { userId: user.id, consolidatedShipmentId: null, status: { notIn: ['ENTREGADO', 'DELIVERED', 'COMPLETADO'] } },
       orderBy: { createdAt: 'desc' }, take: 50,
       select: { id: true, gmcTrackingNumber: true, carrierTrackingNumber: true, finalTrackingNumber: true, selectedCourier: true, status: true, description: true, weightLbs: true, createdAt: true, courier: true, lengthIn: true, widthIn: true, heightIn: true, storagePaidUntil: true, invoiceUrl: true, photoUrlMiami: true, deliveryPhotoUrl: true, deliverySignature: true, extraCharges: true, shippingAddress: true, serviceType: true }
+    });
+
+    const deliveredSoloPackages = await prisma.package.findMany({
+      where: { userId: user.id, consolidatedShipmentId: null, status: { in: ['ENTREGADO', 'DELIVERED', 'COMPLETADO'] } },
+      orderBy: { createdAt: 'desc' }, take: 20,
+      select: { id: true, gmcTrackingNumber: true, carrierTrackingNumber: true, finalTrackingNumber: true, selectedCourier: true, status: true, description: true, weightLbs: true, createdAt: true, courier: true, deliveryPhotoUrl: true, deliverySignature: true, shippingAddress: true, serviceType: true }
     });
 
     const packagesWithFees = allPackages.map(p => {
@@ -150,6 +156,7 @@ select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true
       shippingAddresses,
       user: { ...dbUser, miamiAddress: { recipient: dbUser.name, address: locker.address || '1861 NW 22nd St', city: locker.city || 'Miami, FL 33142', country: locker.country || 'United States', phone: locker.phone || '786-282-0763' } },
       packages: packagesWithFees.slice(0, 20),
+      deliveredPackages: deliveredSoloPackages,
       shipments: shipments.map(s => ({ ...s, packagesCount: s.packages.length })),
       pendingConsolidations: pendingConsolidations.map(s => ({ ...s, packagesCount: s.packages.length })),
       pickups, notifications, mailItems, mailboxPlan: mailboxSub?.planType ?? null, referrals: { count: referralCount, earned: referralEarned },
