@@ -114,7 +114,7 @@ select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true
 
     const pickups = await prisma.pickupRequest.findMany({
       where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 10,
-      select: { id: true, status: true, originAddress: true, dropOffAddress: true, pickupDate: true, totalPaid: true, pickupPin: true }
+      select: { id: true, status: true, originAddress: true, dropOffAddress: true, pickupDate: true, totalPaid: true, pickupPin: true, driverId: true }
     });
 
     const notifications = await prisma.notification.findMany({
