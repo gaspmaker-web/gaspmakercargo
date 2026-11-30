@@ -157,7 +157,7 @@ select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true
     return NextResponse.json({
       shippingAddresses,
       user: { ...dbUser, miamiAddress: { recipient: dbUser.name, address: locker.address || '1861 NW 22nd St', city: locker.city || 'Miami, FL 33142', country: locker.country || 'United States', phone: locker.phone || '786-282-0763' } },
-      packages: packagesWithFees.slice(0, 20),
+      packages: packagesWithFees,
       deliveredPackages: deliveredSoloPackages,
       shipments: shipments.map(s => ({ ...s, packagesCount: s.packages.length })),
       pendingConsolidations: pendingConsolidations.map(s => ({ ...s, packagesCount: s.packages.length })),
