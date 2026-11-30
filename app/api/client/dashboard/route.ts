@@ -79,13 +79,13 @@ export async function GET(req: Request) {
 
     const allPackages = await prisma.package.findMany({
       where: { userId: user.id, consolidatedShipmentId: null, status: { notIn: ['ENTREGADO', 'DELIVERED', 'COMPLETADO'] } },
-      orderBy: { createdAt: 'desc' }, take: 50,
+      orderBy: { createdAt: 'desc' },
       select: { id: true, gmcTrackingNumber: true, carrierTrackingNumber: true, finalTrackingNumber: true, selectedCourier: true, status: true, description: true, weightLbs: true, createdAt: true, courier: true, lengthIn: true, widthIn: true, heightIn: true, storagePaidUntil: true, invoiceUrl: true, photoUrlMiami: true, deliveryPhotoUrl: true, deliverySignature: true, extraCharges: true, shippingAddress: true, serviceType: true, declaredValue: true }
     });
 
     const deliveredSoloPackages = await prisma.package.findMany({
       where: { userId: user.id, consolidatedShipmentId: null, status: { in: ['ENTREGADO', 'DELIVERED', 'COMPLETADO'] } },
-      orderBy: { createdAt: 'desc' }, take: 20,
+      orderBy: { createdAt: 'desc' },
       select: { id: true, gmcTrackingNumber: true, carrierTrackingNumber: true, finalTrackingNumber: true, selectedCourier: true, status: true, description: true, weightLbs: true, createdAt: true, courier: true, deliveryPhotoUrl: true, deliverySignature: true, shippingAddress: true, serviceType: true }
     });
 
@@ -103,7 +103,7 @@ export async function GET(req: Request) {
     });
 
     const shipments = await prisma.consolidatedShipment.findMany({
-      where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 20,
+      where: { userId: user.id }, orderBy: { createdAt: 'desc' },
 select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true, courierService: true, finalTrackingNumber: true, createdAt: true, totalAmount: true, weightLbs: true, lengthIn: true, widthIn: true, heightIn: true, serviceType: true, destinationCountryCode: true, extraCharges: true, declaredValue: true, awbDocumentUrl: true, updatedAt: true, packages: { select: { id: true, serviceType: true, description: true, weightLbs: true, carrierTrackingNumber: true, gmcTrackingNumber: true, courier: true, createdAt: true, deliveryPhotoUrl: true, deliverySignature: true } } }
     });
 
