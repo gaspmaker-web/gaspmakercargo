@@ -89,7 +89,7 @@ export async function GET(req: Request) {
       select: { id: true, gmcTrackingNumber: true, carrierTrackingNumber: true, finalTrackingNumber: true, selectedCourier: true, status: true, description: true, weightLbs: true, createdAt: true, courier: true, deliveryPhotoUrl: true, deliverySignature: true, shippingAddress: true, serviceType: true }
     });
 
-    console.log('DEBUG allPackages count:', allPackages.length);
+    console.log('DEBUG allPackages count:', allPackages.length, 'user:', user.email);
     const packagesWithFees = allPackages.map(p => {
       const storageFee = calculateStorageFee({ createdAt: new Date(p.createdAt), storagePaidUntil: p.storagePaidUntil ? new Date(p.storagePaidUntil) : null, lengthIn: p.lengthIn, widthIn: p.widthIn, heightIn: p.heightIn });
       const handlingFee = calculateHandlingFee(p.weightLbs);
