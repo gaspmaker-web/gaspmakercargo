@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { jwtVerify } from 'jose'
+import { createClient } from '@/lib/supabase/client'
 
 async function getDriverFromToken(req: Request) {
   const auth = req.headers.get('authorization')
@@ -23,6 +24,17 @@ const driverSession = await prisma.driverSession.upsert({
   create: { driverId: driver.id, isOnline, lastSeen: new Date(), lat, lng, heading, speed, deviceId, pushToken },
   update: { isOnline, lastSeen: new Date(), lat, lng, heading, speed, deviceId, ...(pushToken && { pushToken }) },
 })
+    // Upsert to driver_locations for Supabase Realtime
+    if (lat && lng) {
+      const supabase = createClient()
+      await supabase.from('driver_locations').upsert({
+        driver_id: driver.id,
+        latitude: lat,
+        longitude: lng,
+        heading: heading ?? null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'driver_id' })
+    }
     return NextResponse.json({ success: true, session: driverSession })
   } catch (err) {
     console.error('[session-mobile]', err)
