@@ -2,13 +2,57 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowLeft, Box, User, Scale, Edit, FileText, CheckCircle, Truck } from 'lucide-react';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Box, User, Scale, Edit, FileText, CheckCircle, Truck, UserCheck, Trash2 } from 'lucide-react';
 import ReceivePackageForm from '@/components/admin/ReceivePackageForm';
 import AdminDeliveryProof from '@/components/admin/AdminDeliveryProof';
 import PackageStatusManager from '@/components/admin/PackageStatusManager';
 
 export default function PackageDetailClient({ pkg, locale }: { pkg: any, locale: string }) {
   const isPreAlert = pkg.status === 'PRE_ALERTA';
+  const router = useRouter();
+  const [showReassign, setShowReassign] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [reassigning, setReassigning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleReassign() {
+    if (!newEmail.trim()) return;
+    setReassigning(true);
+    const res = await fetch('/api/admin/reassign-package', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packageId: pkg.id, newUserEmail: newEmail.trim() }),
+    });
+    const data = await res.json();
+    setReassigning(false);
+    if (data.success) {
+      alert(`✅ Paquete reasignado a ${data.newUser.name} (${data.newUser.email})`);
+      setShowReassign(false);
+      router.refresh();
+    } else {
+      alert('❌ ' + (data.error || 'Error al reasignar'));
+    }
+  }
+
+  async function handleDelete() {
+    if (!confirm('¿Seguro que quieres ELIMINAR este paquete? Esta acción no se puede deshacer.')) return;
+    setDeleting(true);
+    const res = await fetch('/api/admin/delete-package', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packageId: pkg.id }),
+    });
+    const data = await res.json();
+    setDeleting(false);
+    if (data.success) {
+      alert('✅ Paquete eliminado');
+      router.push(`/${locale}/dashboard-admin/paquetes`);
+    } else {
+      alert('❌ ' + (data.error || 'Error al eliminar'));
+    }
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 p-6 font-montserrat">
@@ -76,6 +120,34 @@ export default function PackageDetailClient({ pkg, locale }: { pkg: any, locale:
                                 <span className="text-xs text-blue-800 font-bold uppercase">Suite: </span>
                                 <span className="text-sm font-mono font-bold text-blue-900">{pkg.user?.suiteNo}</span>
                             </div>
+                            <div className="flex gap-2 mt-3">
+                              <button onClick={() => setShowReassign(!showReassign)} className="flex items-center gap-1 text-xs bg-amber-50 border border-amber-200 text-amber-700 px-3 py-1.5 rounded-lg hover:bg-amber-100 transition font-semibold">
+                                <UserCheck size={13}/> Reasignar
+                              </button>
+                              <button onClick={handleDelete} disabled={deleting} className="flex items-center gap-1 text-xs bg-red-50 border border-red-200 text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-100 transition font-semibold">
+                                <Trash2 size={13}/> {deleting ? 'Eliminando…' : 'Eliminar'}
+                              </button>
+                            </div>
+                            {showReassign && (
+                              <div className="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                                <p className="text-xs text-gray-500 mb-2 font-semibold">Email del nuevo cliente:</p>
+                                <input
+                                  type="email"
+                                  value={newEmail}
+                                  onChange={e => setNewEmail(e.target.value)}
+                                  placeholder="cliente@email.com"
+                                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm mb-2 focus:outline-none focus:border-blue-400"
+                                />
+                                <div className="flex gap-2">
+                                  <button onClick={handleReassign} disabled={reassigning} className="flex-1 bg-blue-600 text-white text-xs py-1.5 rounded font-bold hover:bg-blue-700 transition">
+                                    {reassigning ? 'Reasignando…' : 'Confirmar'}
+                                  </button>
+                                  <button onClick={() => setShowReassign(false)} className="flex-1 bg-gray-200 text-gray-700 text-xs py-1.5 rounded font-bold hover:bg-gray-300 transition">
+                                    Cancelar
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                         </div>
 
                         <div className="md:col-span-1 border-r border-gray-100 pr-4">
