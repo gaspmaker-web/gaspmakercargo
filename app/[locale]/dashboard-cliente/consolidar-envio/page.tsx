@@ -24,12 +24,14 @@ export default function ConsolidateShipmentPage() {
   const [loadingRates, setLoadingRates] = useState(false);
   const [selectedRate, setSelectedRate] = useState<any>(null);
   const [processing, setProcessing] = useState(false);
+  const [userCountryCode, setUserCountryCode] = useState('');
   const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const invRes = await fetch('/api/user/history');
+        const [invRes, addrRes] = await Promise.all([fetch('/api/user/history'), fetch('/api/user/addresses')]);
+        if (addrRes.ok) { const addrData = await addrRes.json(); const cc = addrData?.[0]?.countryCode || addrData?.addresses?.[0]?.countryCode; if (cc) setUserCountryCode(cc); }
         if (invRes.ok) {
           const data = await invRes.json();
           const ready = data.requests ? data.requests.filter((r: any) => ['RECIBIDO_MIAMI','EN_ALMACEN','RECEIVED','PRE_ALERTADO','PRE_ALERTA','PENDIENTE','RECIBIDO','EN_BODEGA','DISPONIBLE'].includes(r.status)) : [];
@@ -54,7 +56,7 @@ export default function ConsolidateShipmentPage() {
         const res = await fetch('/api/rates', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'SHIPPING_INTL', destination: { countryCode: 'VE', zip: '', city: '' } })
+          body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'SHIPPING_INTL', destination: { countryCode: userCountryCode || 'TT', zip: '', city: '' } })
         });
         const data = await res.json();
         setAvailableRates(data.rates || []);

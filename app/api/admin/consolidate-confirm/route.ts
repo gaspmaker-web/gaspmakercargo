@@ -17,6 +17,11 @@ export async function POST(req: Request) {
       const val = tenantRates[key] ?? fallback;
       return Number(val);
     };
+    const rateText = (concept: string, countryCode?: string, fallback: string = ''): string => {
+      const key = countryCode ? `${concept}__${countryCode}` : concept;
+      const val = tenantRates[key];
+      return val !== undefined && val !== null ? String(val) : fallback;
+    };
 
     const session = await auth();
 
@@ -36,7 +41,6 @@ export async function POST(req: Request) {
         containerFee
     } = await req.json();
 
-    // 🔥 Leer extraCharges de los paquetes incluidos y mergear con lo que el admin marcó
     const consolidationWithPkgs = await prisma.consolidatedShipment.findUnique({
         where: { id: consolidationId },
         include: { packages: { select: { extraCharges: true } } }
@@ -67,9 +71,16 @@ export async function POST(req: Request) {
 
     if (isAura && auraPieces && auraPieces.length > 0) {
         let totalRealWeight = 0;
+        let totalVolWeight = 0;
         auraPieces.forEach((p: any) => {
-            totalRealWeight += parseFloat(p.weight) || 0;
+            const w = parseFloat(p.weight) || 0;
+            const l = parseFloat(p.length) || 0;
+            const wd = parseFloat(p.width) || 0;
+            const h = parseFloat(p.height) || 0;
+            totalRealWeight += w;
+            totalVolWeight += (l * wd * h) / 166;
         });
+        const chargeableWeight = Math.max(totalRealWeight, totalVolWeight);
 
         updateData.weightLbs = totalRealWeight;
         updateData.lengthIn = parseFloat(auraPieces[0].length) || 0;
@@ -80,7 +91,7 @@ export async function POST(req: Request) {
 
         const consolidation = await prisma.consolidatedShipment.findUnique({
             where: { id: consolidationId },
-            select: { serviceType: true, destinationCountryCode: true }
+            select: { serviceType: true, destinationCountryCode: true, packages: { select: { id: true } } }
         });
 
         if (consolidation?.serviceType === 'OCEAN_CONSOLIDATION' && containerType && containerFee) {
@@ -112,13 +123,64 @@ export async function POST(req: Request) {
                 fleteBase,
                 totalCuft: parseFloat(totalCuft.toFixed(2))
             };
-       } else if (containerType && containerFee) {
-         updateData.extraCharges = {
-        ...(extraCharges || {}),
-        containerType,
-        containerFee: parseFloat(containerFee) || 0
-       };
-    }
+
+        } else if (consolidation?.serviceType !== 'OCEAN_CONSOLIDATION' && consolidation?.serviceType !== 'LOCAL_DELIVERY') {
+            // ✈️ AÉREO — Calcular precio automáticamente desde tarifas de la DB
+            const countryCode = (consolidation?.destinationCountryCode || '').toUpperCase();
+            const airPerLb = rate('air_per_lb', countryCode, 0);
+            const minRate = rate('min_rate', countryCode, 0);
+            const minRateMid = rate('min_rate_mid', countryCode, 0);
+
+            if (airPerLb > 0) {
+                const applicableMin = chargeableWeight <= 10
+                    ? minRate
+                    : chargeableWeight <= 36
+                    ? minRateMid
+                    : 0;
+                let priceAir = Math.max(chargeableWeight * airPerLb, applicableMin);
+
+                // 📈 PSS
+                const pssActive = rate('pss_active', undefined, 0);
+                const pssPercentage = rate('pss_percentage', undefined, 0);
+                const pssStartDate = rateText('pss_start_date', undefined, '');
+                const pssEndDate = rateText('pss_end_date', undefined, '');
+                if (pssActive === 1 && pssPercentage > 0) {
+                    const today = new Date().toISOString().split('T')[0];
+                    const inRange = (!pssStartDate && !pssEndDate) ||
+                        ((!pssStartDate || today >= pssStartDate) && (!pssEndDate || today <= pssEndDate));
+                    if (inRange) {
+                        priceAir = parseFloat((priceAir * (1 + pssPercentage)).toFixed(2));
+                    }
+                }
+
+                // 📦 $0.60 por paquete
+                const numPackages = consolidation?.packages?.length || 1;
+                const consolidationFee = parseFloat((numPackages * 0.60).toFixed(2));
+                const subtotalBeforeStripe = parseFloat((priceAir + consolidationFee).toFixed(2));
+
+                // 💳 Stripe 4.4% + $0.30
+                const stripeFee = parseFloat(((subtotalBeforeStripe * 0.044) + 0.30).toFixed(2));
+
+                updateData.subtotalAmount = subtotalBeforeStripe;
+                updateData.processingFee = stripeFee;
+                updateData.totalAmount = 0;
+                updateData.extraCharges = {
+                    ...(mergedExtraCharges),
+                    airFreight: parseFloat(priceAir.toFixed(2)),
+                    consolidationFee,
+                    stripeFee,
+                    chargeableWeight: parseFloat(chargeableWeight.toFixed(2)),
+                    countryCode,
+                };
+            }
+
+        } else if (containerType && containerFee) {
+            updateData.extraCharges = {
+                ...(extraCharges || {}),
+                containerType,
+                containerFee: parseFloat(containerFee) || 0
+            };
+        }
 
     } else {
         updateData.weightLbs = parseFloat(finalWeight);
@@ -133,7 +195,6 @@ export async function POST(req: Request) {
       data: updateData,
     });
 
-        // 🔥 SMS — Consolidación lista para pagar
     try {
       const { sendSMS, SMS_TEMPLATES } = await import('@/lib/sms');
       const fullConsolidation = await prisma.consolidatedShipment.findUnique({
@@ -141,7 +202,7 @@ export async function POST(req: Request) {
         include: { user: true }
       });
       if (fullConsolidation?.user?.phone && fullConsolidation.user.smsConsent) {
-        const amount = updatedConsolidation.totalAmount?.toFixed(2) || '0.00';
+        const amount = updatedConsolidation.subtotalAmount?.toFixed(2) || '0.00';
         await sendSMS(
           fullConsolidation.user.phone,
           SMS_TEMPLATES.consolidationReady(amount, fullConsolidation.user.preferredLocale || 'en')
