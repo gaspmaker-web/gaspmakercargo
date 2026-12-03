@@ -3,6 +3,9 @@ import { useState, useEffect } from 'react';
 
 interface TenantRatesPublic {
   processing_fee_pct: number;
+  processing_fee_vip_pct: number;
+  vip_free_days_start: number;
+  vip_free_days_end: number;
   stripe_fixed_fee: number;
   insurance_pct: number;
   handling_standard: number;
@@ -43,6 +46,9 @@ local_pallet_box_truck_5: number;
 
 const DEFAULT_RATES: TenantRatesPublic = {
   processing_fee_pct: 0.044,
+  processing_fee_vip_pct: 0,
+  vip_free_days_start: 22,
+  vip_free_days_end: 28,
   stripe_fixed_fee: 0.30,
   insurance_pct: 0.03,
   handling_standard: 0.60,

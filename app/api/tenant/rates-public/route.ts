@@ -27,6 +27,8 @@ const oceanCountries = Object.entries(rates)
 return NextResponse.json({
   processing_fee_pct: Number(rates['processing_fee_pct'] ?? 0.044),
   processing_fee_vip_pct: Number(rates['processing_fee_vip_pct'] ?? 0),
+  vip_free_days_start: Number(rates['vip_free_days_start'] ?? 22),
+  vip_free_days_end: Number(rates['vip_free_days_end'] ?? 28),
   stripe_fixed_fee: Number(rates['stripe_fixed_fee'] ?? 0.30),
   insurance_pct: Number(rates['insurance_pct'] ?? 0.03),
   handling_standard: Number(rates['handling_standard'] ?? 0.60),

@@ -280,6 +280,8 @@ const handleSelectRate = (billId: string, rate: Rate) => {
       const specialChargesMap: Record<string, number> = {};
 
      const isVip = planType === 'VIP_WHOLESALE';
+     const vipFreeDaysStart = tenantRates.vip_free_days_start ?? 22;
+     const vipFreeDaysEnd = tenantRates.vip_free_days_end ?? 28;
      const noFee = userProfile?.noConsolidationFee === true;
      const defaultHandlingRate = isVip ? tenantRates.handling_vip : tenantRates.handling_standard;
 
@@ -339,7 +341,7 @@ if (shouldChargeHandling) {
                      const today = new Date();
                      const dayOfMonth = today.getDate();
 
-                   if (isVip && dayOfMonth >= 22 && dayOfMonth <= 28) {
+                   if (isVip && dayOfMonth >= vipFreeDaysStart && dayOfMonth <= vipFreeDaysEnd) {
                           billHandlingFee = 0; 
                       } else {
                          billHandlingFee = noFee ? 0 : 1 * defaultHandlingRate;
@@ -358,7 +360,7 @@ if (shouldChargeHandling) {
                                   const receiveDate = new Date(pkg.createdAt || Date.now());
                                   const dayOfMonth = receiveDate.getDate();
                                   
-                                  if (dayOfMonth >= 22 && dayOfMonth <= 28) {
+                                  if (dayOfMonth >= vipFreeDaysStart && dayOfMonth <= vipFreeDaysEnd) {
                                   } else {
                                       chargeablePackagesCount++;
                                   }
@@ -756,7 +758,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                                             const today = new Date();
                                             const dayOfMonth = today.getDate();
 
-                                        if (isVipVisual && dayOfMonth >= 22 && dayOfMonth <= 28) {
+                                        if (isVipVisual && dayOfMonth >= vipFreeDaysStart && dayOfMonth <= vipFreeDaysEnd) {
                                                 effectiveHandling = 0;
                                             } else {
                                                 effectiveHandling = 1 * defaultHandlingVisual;
@@ -774,7 +776,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                                                         const today = new Date();
                                                         const dayOfMonth = today.getDate();
 
-                                                      if (dayOfMonth >= 22 && dayOfMonth <= 28) {
+                                                      if (dayOfMonth >= vipFreeDaysStart && dayOfMonth <= vipFreeDaysEnd) {
                                                         } else {
                                                             chargeableCount++;
                                                         }

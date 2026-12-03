@@ -707,6 +707,8 @@ const internationalCountries = Array.from(new Set(
                   { concept: 'storage_free_days', label: 'Free storage days', multiplier: 1, suffix: 'days' },
                   { concept: 'processing_fee_pct', label: 'Stripe Processing Fee (%)', multiplier: 100, suffix: '%' },
                   { concept: 'processing_fee_vip_pct', label: 'VIP Processing Fee (%)', multiplier: 100, suffix: '%' },
+                  { concept: 'vip_free_days_start', label: 'VIP Free Days Start', multiplier: 1, suffix: 'day' },
+                  { concept: 'vip_free_days_end', label: 'VIP Free Days End', multiplier: 1, suffix: 'day' },
                 ].map(({ concept, label, multiplier, suffix }) => (
                   <div key={concept}>
                     <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">{label}</label>

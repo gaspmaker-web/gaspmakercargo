@@ -215,11 +215,13 @@ useEffect(() => {
             ? parseFloat((totalSelectedWeight * vipRateAir).toFixed(2))
             : rawAirFreight;
           const oceanFreight = oceanRate?.price || 0;
+          const vipFreeDaysStart = publicRates?.vip_free_days_start ?? 22;
+          const vipFreeDaysEnd = publicRates?.vip_free_days_end ?? 28;
           let chargeableCount = selectedPkgs.length;
           if (isVip) {
             chargeableCount = selectedPackagesData.filter((pkg: any) => {
               const day = new Date(pkg.createdAt || Date.now()).getDate();
-              return !(day >= 22 && day <= 28);
+              return !(day >= vipFreeDaysStart && day <= vipFreeDaysEnd);
             }).length;
           }
           const handlingFee = chargeableCount * handlingRate;
