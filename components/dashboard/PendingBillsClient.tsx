@@ -387,7 +387,7 @@ if (shouldChargeHandling) {
               let itemServicePrice = 0;
               const weight = Number(bill.weightLbs) || 0;
               
-           const destCode = bill.destinationCountryCode?.toUpperCase() || '';
+           const destCode = (currentAddress?.country || '').toUpperCase();
               console.log('VIP WEB DEBUG:', JSON.stringify({destCode, weight, vipMinW: (tenantRates[`vip_wholesale_min_weight__${destCode}`]), vipRateAir: (tenantRates[`vip_wholesale_rate_air__${destCode}`]), isVip}));
               const vipMinW = (tenantRates[`vip_wholesale_min_weight__${destCode}`] as number) ?? 230;
               const vipRateAir = (tenantRates[`vip_wholesale_rate_air__${destCode}`] as number) ?? 2.80;
