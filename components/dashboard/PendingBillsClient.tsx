@@ -749,6 +749,8 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                                     const isLocalVisual = bill.serviceType === 'LOCAL_DELIVERY';
 
                                     const isVipVisual = planType === 'VIP_WHOLESALE';
+                                    const vipFreeDaysStart = tenantRates.vip_free_days_start ?? 22;
+                                    const vipFreeDaysEnd = tenantRates.vip_free_days_end ?? 28;
                                     const defaultHandlingVisual = isVipVisual ? (tenantRates.handling_vip ?? 0.50) : (tenantRates.handling_standard ?? 0.60);
                                     let effectiveHandling = 0;
                                     
