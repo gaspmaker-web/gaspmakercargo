@@ -20,6 +20,7 @@ export default async function PagarFacturasPage({ params: { locale } }: { params
   });
 
   const userPlan = (user as any)?.planType;
+  console.log('PAGAR-FACTURAS planType:', userPlan, 'userId:', session.user.id);
 
   // 🔥 NUEVO: Traemos TODAS las direcciones de la nueva libreta, ordenando la DEFAULT primero
   const userAddresses = await prisma.address.findMany({
