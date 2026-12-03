@@ -81,12 +81,6 @@ export async function POST(req: Request) {
         throw new Error("Algunos paquetes no están disponibles.");
       }
 
-      if (packageIds.length > 1) {
-          const overweightPackage = validPackages.find(p => (p.weightLbs || 0) > 50);
-          if (overweightPackage) {
-              throw new Error(`El paquete "${overweightPackage.description}" pesa ${overweightPackage.weightLbs} Lbs. Al ser carga pesada, debe enviarse individualmente.`);
-          }
-      }
 
       // Crear envío maestro
     const user = await tx.user.findUnique({ 
