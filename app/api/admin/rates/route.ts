@@ -63,7 +63,6 @@ export async function POST(req: NextRequest) {
     const { rates, apiKeys, mailboxPriceIds } = body;
 
 // Upsert tarifas
-console.log("RATES SAVING:", JSON.stringify(rates?.filter((r:any) => r.concept?.includes("vip_wholesale")).slice(0,5)));
   if (rates && Array.isArray(rates)) {
   await prisma.$transaction(async (tx) => {
     for (const rate of rates) {
