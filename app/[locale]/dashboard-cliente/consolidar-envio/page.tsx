@@ -53,13 +53,15 @@ export default function ConsolidateShipmentPage() {
       setLoadingRates(true);
       setSelectedRate(null);
       try {
-        const res = await fetch('/api/rates', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'SHIPPING_INTL', destination: { countryCode: userCountryCode || 'TT', zip: '', city: '' } })
-        });
-        const data = await res.json();
-        setAvailableRates(data.rates || []);
+        const dest = { countryCode: userCountryCode || 'TT', zip: '', city: '' };
+        const [airRes, oceanRes] = await Promise.all([
+          fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'SHIPPING_INTL', destination: dest }) }),
+          fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'OCEAN_CONSOLIDATION', destination: dest }) }),
+        ]);
+        const airData = await airRes.json();
+        const oceanData = await oceanRes.json();
+        const allRates = [...(oceanData.rates || []), ...(airData.rates || [])];
+        setAvailableRates(allRates);
       } catch (e) { console.error(e); }
       finally { setLoadingRates(false); }
     };
