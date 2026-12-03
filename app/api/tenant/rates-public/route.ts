@@ -63,6 +63,12 @@ local_pallet_box_truck_6: Number(rates['local_pallet_box_truck_6'] ?? 350),
       .filter(([k]) => k.startsWith('vip_wholesale_rate_air__') || k.startsWith('vip_wholesale_min_weight__'))
       .map(([k, v]) => [k, Number(v)])
   ),
+  // 🌟 VIP WHOLESALE rates per country (dynamic from DB)
+  ...Object.fromEntries(
+    Object.entries(rates)
+      .filter(([k]) => k.startsWith('vip_wholesale_rate_air__') || k.startsWith('vip_wholesale_min_weight__'))
+      .map(([k, v]) => [k, Number(v)])
+  ),
   // 📈 PSS
   pss_active: Number(rates['pss_active'] ?? 0),
   pss_percentage: Number(rates['pss_percentage'] ?? 0),
