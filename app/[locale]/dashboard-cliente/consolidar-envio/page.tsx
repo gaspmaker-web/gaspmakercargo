@@ -90,7 +90,7 @@ export default function ConsolidateShipmentPage() {
       const res = await fetch('/api/consolidate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packageIds: selectedIds })
+        body: JSON.stringify({ packageIds: selectedIds, selectedRate: selectedRate })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Error al solicitar consolidación');

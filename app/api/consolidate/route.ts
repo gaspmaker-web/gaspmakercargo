@@ -45,7 +45,8 @@ export async function POST(req: Request) {
         finalWeight, 
         finalDimensions, 
         finalValue, 
-        userId: targetUserId 
+        userId: targetUserId,
+        selectedRate 
     } = body;
 
     // 2. Lógica de Usuario vs Admin
@@ -109,7 +110,8 @@ const countryCode = (defaultAddress?.countryCode || defaultAddress?.country || u
   widthIn: finalDimensions?.width ? parseFloat(finalDimensions.width) : undefined,
   heightIn: finalDimensions?.height ? parseFloat(finalDimensions.height) : undefined,
   declaredValue: finalValue ? parseFloat(finalValue) : 0,
-  tenant_id: tenant?.id || null,  // ← AÑADIR
+  tenant_id: tenant?.id || null,
+  notes: selectedRate ? (selectedRate.service?.toLowerCase().includes("maritim") || selectedRate.service?.toLowerCase().includes("ocean") ? "OCEAN" : "AIR") : undefined,
 },
       });
 
