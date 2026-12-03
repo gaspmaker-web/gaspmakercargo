@@ -54,9 +54,13 @@ export default function ConsolidateShipmentPage() {
       setSelectedRate(null);
       try {
         const dest = { countryCode: userCountryCode || 'TT', zip: '', city: '' };
+        const totalLen = selectedPackages.reduce((s, p) => s + (p.lengthIn || 0), 0);
+        const totalWid = selectedPackages.reduce((s, p) => s + (p.widthIn || 0), 0);
+        const totalHgt = selectedPackages.reduce((s, p) => s + (p.heightIn || 0), 0);
+        const dims = totalLen > 0 ? { length: totalLen, width: totalWid || 12, height: totalHgt || 12 } : undefined;
         const [airRes, oceanRes] = await Promise.all([
           fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'SHIPPING_INTL', destination: dest }) }),
-          fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'OCEAN_CONSOLIDATION', destination: dest }) }),
+          fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalWeight, serviceType: 'OCEAN_CONSOLIDATION', destination: dest, dimensions: dims }) }),
         ]);
         const airData = await airRes.json();
         const oceanData = await oceanRes.json();
