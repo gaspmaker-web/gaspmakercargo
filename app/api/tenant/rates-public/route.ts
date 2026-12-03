@@ -57,6 +57,12 @@ return NextResponse.json({
 local_pallet_box_truck_4: Number(rates['local_pallet_box_truck_4'] ?? 250),
 local_pallet_box_truck_5: Number(rates['local_pallet_box_truck_5'] ?? 300),
 local_pallet_box_truck_6: Number(rates['local_pallet_box_truck_6'] ?? 350),
+  // 🌟 VIP WHOLESALE rates per country (dynamic from DB)
+  ...Object.fromEntries(
+    Object.entries(rates)
+      .filter(([k]) => k.startsWith('vip_wholesale_rate_air__') || k.startsWith('vip_wholesale_min_weight__'))
+      .map(([k, v]) => [k, Number(v)])
+  ),
   // 📈 PSS
   pss_active: Number(rates['pss_active'] ?? 0),
   pss_percentage: Number(rates['pss_percentage'] ?? 0),
