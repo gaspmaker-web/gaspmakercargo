@@ -194,6 +194,7 @@ useEffect(() => {
       const fetchEstimate = async () => {
         setIsLoadingEstimate(true);
         const countryCode = ((user as any)?.countryCode || '').toUpperCase();
+        console.log('DASH COUNTRY DEBUG:', {countryCode, userCountryCode: (user as any)?.countryCode});
         try {
           const [airRes, oceanRes, ratesRes] = await Promise.all([
             fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalSelectedWeight, serviceType: 'SHIPPING_INTL', destination: { countryCode, country: countryCode } }) }),
