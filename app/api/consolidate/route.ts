@@ -111,7 +111,7 @@ const countryCode = (defaultAddress?.countryCode || defaultAddress?.country || u
   heightIn: finalDimensions?.height ? parseFloat(finalDimensions.height) : undefined,
   declaredValue: finalValue ? parseFloat(finalValue) : 0,
   tenant_id: tenant?.id || null,
-  notes: selectedRate ? (selectedRate.service?.toLowerCase().includes("maritim") || selectedRate.service?.toLowerCase().includes("ocean") ? "OCEAN" : "AIR") : undefined,
+  serviceType: selectedRate ? (selectedRate.service?.toLowerCase().includes("maritim") || selectedRate.service?.toLowerCase().includes("ocean") ? "OCEAN" : "AIR") : "CONSOLIDATION",
 },
       });
 
