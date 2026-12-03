@@ -352,7 +352,7 @@ const save = async () => {
       }
     } catch (e) {
       console.error('Save error:', e);
-      alert('Connection error');
+      alert('Connection error: ' + String(e));
     } finally {
       setSaving(false);
     }
