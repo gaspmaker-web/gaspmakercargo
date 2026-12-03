@@ -194,7 +194,6 @@ useEffect(() => {
       const fetchEstimate = async () => {
         setIsLoadingEstimate(true);
         const countryCode = ((user as any)?.countryCode || '').toUpperCase();
-        const handlingFee = selectedPkgs.length * 0.60;
         try {
           const [airRes, oceanRes, ratesRes] = await Promise.all([
             fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalSelectedWeight, serviceType: 'SHIPPING_INTL', destination: { countryCode, country: countryCode } }) }),
@@ -204,13 +203,28 @@ useEffect(() => {
           const airData = await airRes.json();
           const oceanData = await oceanRes.json();
           const publicRates = await ratesRes.json();
-          const processingFeePct = publicRates?.processing_fee_pct || 0.044;
+          // All rates from DB — no hardcoded values
+          const handlingRate = isVip ? (publicRates?.handling_vip ?? 0.50) : (publicRates?.handling_standard ?? 0.60);
+          const processingFeePct = isVip ? (publicRates?.processing_fee_vip_pct ?? 0) : (publicRates?.processing_fee_pct ?? 0.044);
+          const vipMinWeight = publicRates?.['vip_wholesale_min_weight__' + countryCode] ?? 230;
+          const vipRateAir = publicRates?.['vip_wholesale_rate_air__' + countryCode] ?? 0;
           const airRate = airData?.rates?.find((r: any) => r.carrier === 'Gasp Maker Cargo' && !r.service?.toLowerCase().includes('maritime'));
           const oceanRate = oceanData?.rates?.find((r: any) => r.carrier === 'Gasp Maker Cargo' && r.service?.toLowerCase().includes('maritime'));
-          const airFreight = airRate?.price || 0;
+          const rawAirFreight = airRate?.price || 0;
+          const airFreight = (isVip && totalSelectedWeight >= vipMinWeight && vipRateAir > 0)
+            ? parseFloat((totalSelectedWeight * vipRateAir).toFixed(2))
+            : rawAirFreight;
           const oceanFreight = oceanRate?.price || 0;
-          const airProcessing = (airFreight + handlingFee) * processingFeePct;
-          const oceanProcessing = (oceanFreight + handlingFee) * processingFeePct;
+          let chargeableCount = selectedPkgs.length;
+          if (isVip) {
+            chargeableCount = selectedPackagesData.filter((pkg: any) => {
+              const day = new Date(pkg.createdAt || Date.now()).getDate();
+              return !(day >= 22 && day <= 28);
+            }).length;
+          }
+          const handlingFee = chargeableCount * handlingRate;
+          const airProcessing = isVip ? 0 : (airFreight + handlingFee) * processingFeePct;
+          const oceanProcessing = isVip ? 0 : (oceanFreight + handlingFee) * processingFeePct;
           setConsolidationEstimate({
             air: airFreight,
             ocean: oceanFreight,

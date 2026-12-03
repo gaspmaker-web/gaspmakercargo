@@ -26,6 +26,7 @@ const oceanCountries = Object.entries(rates)
 
 return NextResponse.json({
   processing_fee_pct: Number(rates['processing_fee_pct'] ?? 0.044),
+  processing_fee_vip_pct: Number(rates['processing_fee_vip_pct'] ?? 0),
   stripe_fixed_fee: Number(rates['stripe_fixed_fee'] ?? 0.30),
   insurance_pct: Number(rates['insurance_pct'] ?? 0.03),
   handling_standard: Number(rates['handling_standard'] ?? 0.60),
@@ -57,12 +58,6 @@ return NextResponse.json({
 local_pallet_box_truck_4: Number(rates['local_pallet_box_truck_4'] ?? 250),
 local_pallet_box_truck_5: Number(rates['local_pallet_box_truck_5'] ?? 300),
 local_pallet_box_truck_6: Number(rates['local_pallet_box_truck_6'] ?? 350),
-  // 🌟 VIP WHOLESALE rates per country (dynamic from DB)
-  ...Object.fromEntries(
-    Object.entries(rates)
-      .filter(([k]) => k.startsWith('vip_wholesale_rate_air__') || k.startsWith('vip_wholesale_min_weight__'))
-      .map(([k, v]) => [k, Number(v)])
-  ),
   // 🌟 VIP WHOLESALE rates per country (dynamic from DB)
   ...Object.fromEntries(
     Object.entries(rates)

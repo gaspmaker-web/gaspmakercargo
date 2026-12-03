@@ -457,7 +457,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
           }
       });
 
-     const fee = (isVip && !isPayingAura) ? 0 : getProcessingFee(taxableAmount, tenantRates.processing_fee_pct);
+     const fee = (isVip && !isPayingAura) ? getProcessingFee(taxableAmount, tenantRates.processing_fee_vip_pct ?? 0) : getProcessingFee(taxableAmount, tenantRates.processing_fee_pct);
       
       let finalTotal = Math.max(0, taxableAmount + fee - discount);
       let appliedWallet = 0;
