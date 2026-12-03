@@ -12,6 +12,7 @@ export const calculateTotalWithFees = (amountNet: number, stripePercentage: numb
 
 export const getProcessingFee = (amountNet: number, stripePercentage: number = 0.044) => {
   if (amountNet === 0) return 0;
+  if (stripePercentage === 0) return 0;
   const total = calculateTotalWithFees(amountNet, stripePercentage);
   return Number((total - amountNet).toFixed(2));
 };
