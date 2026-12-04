@@ -1163,6 +1163,51 @@ const internationalCountries = Array.from(new Set(
     </div>
   </div>
 )}
+
+{/* App Version */}
+<div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+  <h2 className="text-lg font-bold text-gray-800 mb-4">📱 App Version Control</h2>
+  <div className="grid grid-cols-1 gap-4">
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">Minimum Required Version</label>
+      <input
+        type="text"
+        placeholder="e.g. 1.2.3"
+        value={getTextRate('min_app_version')}
+        onChange={e => setTextRate('min_app_version', null, e.target.value)}
+        className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono"
+      />
+      <p className="text-xs text-gray-400 mt-1">Users with an older version will see a forced update screen.</p>
+    </div>
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">iOS App Store URL</label>
+      <input
+        type="text"
+        placeholder="https://apps.apple.com/app/id..."
+        value={getTextRate('ios_store_url')}
+        onChange={e => setTextRate('ios_store_url', null, e.target.value)}
+        className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+      />
+    </div>
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">Android Play Store URL</label>
+      <input
+        type="text"
+        placeholder="https://play.google.com/store/apps/details?id=com.gaspmakercargo.app"
+        value={getTextRate('android_store_url')}
+        onChange={e => setTextRate('android_store_url', null, e.target.value)}
+        className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+      />
+    </div>
+  </div>
+  <button
+    onClick={handleSave}
+    disabled={saving}
+    className="mt-4 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-xl text-sm disabled:opacity-50"
+  >
+    {saving ? 'Saving...' : saved ? '✅ Saved' : '💾 Save'}
+  </button>
+</div>
       </div>
     </div>
   );
