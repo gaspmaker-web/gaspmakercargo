@@ -4,7 +4,8 @@ import { prisma } from '@/lib/prisma';
 
 export async function GET() {
   try {
-    const tenant = await prisma.tenant.findFirst();
+    const { getTenant } = await import('@/lib/tenant');
+    const tenant = await getTenant();
     if (!tenant) return NextResponse.json({ error: 'No tenant' }, { status: 404 });
 
     const rates = await prisma.tenantRate.findMany({
