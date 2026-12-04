@@ -66,7 +66,7 @@ export async function POST(req: Request) {
       description: `Storage debt payment — $${totalAmount.toFixed(2)}`,
       metadata: {
         type:       'STORAGE_DEBT_PAYMENT',
-        packageIds: packageIds.join(','),
+        packageCount: String(packageIds.length),
         userId,
       },
     });

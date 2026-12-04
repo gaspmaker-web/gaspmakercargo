@@ -37,16 +37,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Payment not completed" }, { status: 400 });
     }
 
-    const { packageIds: pkgRaw } = pi.metadata;
+    const { userId: metaUserId, packageIds: pkgRaw } = pi.metadata;
     const packageIds = pkgRaw ? pkgRaw.split(',').filter(Boolean) : [];
 
     if (packageIds.length > 0) {
       await prisma.package.updateMany({
         where: { id: { in: packageIds } },
-        data: {
-          storageDebt: 0,
-          storagePaidUntil: new Date(),
-        },
+        data: { storageDebt: 0, storagePaidUntil: new Date() },
+      });
+    } else if (metaUserId) {
+      await prisma.package.updateMany({
+        where: { userId: metaUserId, storageDebt: { gt: 0 } },
+        data: { storageDebt: 0, storagePaidUntil: new Date() },
       });
     }
 
