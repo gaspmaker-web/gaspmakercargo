@@ -650,7 +650,7 @@ if (showOcean && oceanCountries.includes(targetCountryCode)) {
 // ==========================================
 // 7b. LITE BARBADOS — Last Mile
 // ==========================================
-if (targetCountryCode === 'BB') {
+if (targetCountryCode === 'BB' && !isVipWholesale) {
     const liteAirPerLb = rate('lite_air_per_lb', 'BB', 0);
     const liteDeliveryFlat = rate('lite_delivery_flat', 'BB', 0);
     if (liteAirPerLb > 0) {
