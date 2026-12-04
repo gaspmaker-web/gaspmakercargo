@@ -196,10 +196,15 @@ if (pkg.consolidatedShipmentId) {
             );
 
             // 2. Notificación interna en su campanita web
+            const userLocale = (pkg.user as any).preferredLocale || (pkg.user as any).language || 'es';
+            const notifTitle = userLocale.startsWith('en') ? '📦 Package Dispatched! ✈️' : '¡Paquete Despachado! ✈️';
+            const notifMessage = userLocale.startsWith('en')
+                ? `Your package has been dispatched with ${finalCourier}. Official Tracking: ${trackingNumber}`
+                : `Tu paquete ha sido despachado con ${finalCourier}. Tracking Oficial: ${trackingNumber}`;
             await sendNotification({
                 userId: pkg.user.id,
-                title: "¡Paquete Despachado! ✈️",
-                message: `Tu paquete ha sido despachado con ${finalCourier}. Tracking Oficial: ${trackingNumber}`,
+                title: notifTitle,
+                message: notifMessage,
                 type: "SUCCESS",
                 href: `/dashboard-cliente/rastreo/${pkg.gmcTrackingNumber || pkg.id}`
             });
