@@ -241,7 +241,23 @@ useEffect(() => {
   fetch('/api/admin/rates')
     .then(r => r.json())
     .then(data => {
-      setRates(data.rates || []);
+      const loadedRates = data.rates || [];
+      const liteDefaults = [
+        { concept: 'lite_air_per_lb', countryCode: 'BB', value: 7 },
+        { concept: 'lite_delivery_flat', countryCode: 'BB', value: 10 },
+      ];
+      const missingLite: string[] = [];
+      for (const def of liteDefaults) {
+        const exists = loadedRates.find((r: any) => r.concept === def.concept && r.countryCode === def.countryCode);
+        if (!exists) {
+          loadedRates.push({ ...def, textValue: null });
+          missingLite.push(`${def.concept}__${def.countryCode}`);
+        }
+      }
+      setRates(loadedRates);
+      if (missingLite.length > 0) {
+        setDirtyRates(prev => { const s = new Set(prev); missingLite.forEach(k => s.add(k)); return s; });
+      }
       setApiKeys(data.apiKeys || {});
       setMailboxPriceIds({
         stripe_mailbox_basic_price_id: data.mailboxPriceIds?.stripe_mailbox_basic_price_id || '',
