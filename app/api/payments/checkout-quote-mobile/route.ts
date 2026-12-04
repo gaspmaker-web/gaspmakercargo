@@ -59,6 +59,16 @@ export async function POST(req: Request) {
       { apiVersion: '2024-06-20' }
     );
 
+    const metaToSend = {
+        type: 'CONSOLIDATION_QUOTE',
+        consolidationId,
+        carrier,
+        service,
+        price: String(price),
+        userId,
+        packageCount: String(Array.isArray(packageIds) ? packageIds.length : 0),
+      };
+    console.log('STRIPE METADATA LENGTHS:', Object.entries(metaToSend).map(([k,v]) => `${k}:${v.length}`).join(', '));
     const pi = await stripe.paymentIntents.create({
       amount:      amountCents,
       currency:    'usd',
@@ -71,7 +81,7 @@ export async function POST(req: Request) {
         service,
         price:           String(price),
         userId,
-        packageIds:      Array.isArray(packageIds) ? packageIds.join(',') : '',
+        packageCount:    String(Array.isArray(packageIds) ? packageIds.length : 0),
       },
     });
 
