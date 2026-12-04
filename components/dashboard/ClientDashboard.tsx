@@ -194,7 +194,6 @@ useEffect(() => {
       const fetchEstimate = async () => {
         setIsLoadingEstimate(true);
         const countryCode = ((user as any)?.countryCode || '').toUpperCase();
-        console.log('DASH COUNTRY DEBUG:', {countryCode, userCountryCode: (user as any)?.countryCode});
         try {
           const [airRes, oceanRes, ratesRes] = await Promise.all([
             fetch('/api/rates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weightLbs: totalSelectedWeight, serviceType: 'SHIPPING_INTL', destination: { countryCode, country: countryCode } }) }),
@@ -724,9 +723,9 @@ useEffect(() => {
                             <CreditCard size={24} className="text-white/80 group-hover:text-white group-hover:scale-110 transition-transform"/>
                         </div>
                         <div className="mb-4">
-                            <p className="text-xs text-red-100 font-medium mb-0.5">{t('totalPending')}</p>
-                            <h3 className="text-3xl md:text-4xl font-bold font-mono tracking-tight">${totalDebt.toFixed(2)}</h3>
-                            <p className="text-xs text-white/80 mt-1 flex items-center gap-1"><FileText size={12}/> {pendingBillsCount} {t('invoices')}</p>
+                            <p className="text-xs text-red-100 font-medium mb-0.5">{t('invoices')}</p>
+                            <h3 className="text-3xl md:text-4xl font-bold font-mono tracking-tight">{pendingBillsCount}</h3>
+                            <p className="text-xs text-white/80 mt-1 flex items-center gap-1"><FileText size={12}/> {t('statusPending')}</p>
                         </div>
                         <div className="flex items-center justify-between bg-white/10 rounded-xl p-2.5 backdrop-blur-sm group-hover:bg-white group-hover:text-red-600 transition-colors"><span className="font-bold text-sm pl-2">{t('btnPayNow')}</span><div className="bg-white text-red-600 p-1 rounded-lg group-hover:bg-red-600 group-hover:text-white transition-colors"><ChevronRight size={16} /></div></div>
                     </div>

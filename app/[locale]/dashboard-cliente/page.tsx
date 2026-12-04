@@ -99,7 +99,6 @@ export default async function DashboardPage({ params: { locale } }: Props) {
   }) || await prisma.address.findFirst({
     where: { userId: session.user.id }
   });
-  console.log("DASH PAGE DEBUG:", {country: defaultAddress?.country, countryCode: defaultAddress?.countryCode, userId: session.user.id});
   const isUSClient = 
     (defaultAddress?.countryCode || '').toUpperCase() === 'US' ||
     (defaultAddress?.country || '').toUpperCase() === 'US' ||
