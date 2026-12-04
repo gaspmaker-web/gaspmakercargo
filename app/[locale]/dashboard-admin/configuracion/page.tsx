@@ -1201,7 +1201,24 @@ const internationalCountries = Array.from(new Set(
     </div>
   </div>
   <button
-    onClick={save}
+    onClick={async () => {
+      setSaving(true);
+      try {
+        const appRates = [
+          { concept: 'min_app_version', countryCode: null, value: 0, textValue: getTextRate('min_app_version') },
+          { concept: 'ios_store_url', countryCode: null, value: 0, textValue: getTextRate('ios_store_url') },
+          { concept: 'android_store_url', countryCode: null, value: 0, textValue: getTextRate('android_store_url') },
+        ];
+        const res = await fetch('/api/admin/rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rates: appRates }),
+        });
+        if (res.ok) { setSaved(true); setTimeout(() => setSaved(false), 3000); }
+        else { const d = await res.json(); alert(d.error || 'Error saving'); }
+      } catch (e) { alert('Error: ' + String(e)); }
+      finally { setSaving(false); }
+    }}
     disabled={saving}
     className="mt-4 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-xl text-sm disabled:opacity-50"
   >
