@@ -13,6 +13,7 @@ export async function GET() {
       },
     });
 
+    console.log('APP VERSION RATES FROM DB:', JSON.stringify(rates));
     const get = (concept: string) => rates.find(r => r.concept === concept)?.textValue || null;
 
     return NextResponse.json({
