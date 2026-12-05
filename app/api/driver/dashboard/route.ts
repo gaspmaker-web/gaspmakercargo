@@ -85,7 +85,7 @@ export async function GET(req: Request) {
     })),
     myPickupTasks: myPickupTasks.map(t => ({
       id: t.id, originAddress: t.originAddress, dropOffAddress: t.dropOffAddress,
-      pickupDate: t.pickupDate, status: t.status
+      pickupDate: t.pickupDate, status: t.status, lat: t.lat, lng: t.lng, latDest: t.latDest, lngDest: t.lngDest
     })),
     deliveries: [
       ...activeConsolidations.map(c => ({
