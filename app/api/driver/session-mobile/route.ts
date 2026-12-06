@@ -27,13 +27,14 @@ const driverSession = await prisma.driverSession.upsert({
     // Upsert to driver_locations for Supabase Realtime
     if (lat && lng) {
       const supabase = createClient()
-      await supabase.from('driver_locations').upsert({
+      const { error: sbError } = await supabase.from('driver_locations').upsert({
         driver_id: driver.id,
         latitude: lat,
         longitude: lng,
         heading: heading ?? null,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'driver_id' })
+      if (sbError) console.error('[session-mobile] supabase upsert error:', sbError)
     }
     return NextResponse.json({ success: true, session: driverSession })
   } catch (err) {
