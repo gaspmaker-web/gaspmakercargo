@@ -407,11 +407,9 @@ if (shouldChargeHandling) {
                       if (isVip && weight >= vipMinW && !isLocalAura && !isLocal && !isOcean) {
                           itemServicePrice = weight * vipRateAir;
                       } else {
-                          const totalFromServer = bill.totalAmount || 0;
-                          itemServicePrice = Math.max(0, totalFromServer - (bill.handlingFee || 0) - ins);
+                          itemServicePrice = 0;
                       }
                   }
-              }
                                  // 🔥 Sumar containerFee al precio del servicio
               const billExtraCharges = typeof bill.extraCharges === 'string' 
     ? JSON.parse(bill.extraCharges) 
