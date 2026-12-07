@@ -831,9 +831,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                                                      bill.courierService === 'Entregar en Tienda' || 
                                                      bill.description?.toUpperCase().includes('PICKUP');
 
-                                   const needsQuote = !isPickup && !selectedRate && (
-    (!bill.subtotalAmount || bill.subtotalAmount === 0) || isOceanVisual
-) && !rates;
+                                   const needsQuote = !isPickup && !selectedRate && !rates;
                                     return (
                                         <div key={bill.id} className={`relative bg-white p-5 rounded-2xl border-2 transition-all shadow-sm flex flex-col overflow-hidden ${isSelected ? 'border-gmc-dorado-principal ring-2 ring-yellow-50/50' : 'border-gray-100 hover:border-gray-300'}`}>
                                             
