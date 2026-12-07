@@ -410,6 +410,7 @@ if (shouldChargeHandling) {
                           itemServicePrice = 0;
                       }
                   }
+              }
                                  // 🔥 Sumar containerFee al precio del servicio
               const billExtraCharges = typeof bill.extraCharges === 'string' 
     ? JSON.parse(bill.extraCharges) 
