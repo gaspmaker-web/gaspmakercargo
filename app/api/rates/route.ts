@@ -227,7 +227,7 @@ if (isFloridaLocal && isOceanRequest) {
 const oceanEligibleCountries = Object.keys(tenantRates)
   .filter(k => k.startsWith('ocean_per_cuft__'))
   .map(k => k.replace('ocean_per_cuft__', ''))
-  .filter(code => Number(tenantRates[`ocean_per_cuft__${code}`] ?? 0) > 0);
+  .filter(code => Number(tenantRates[`air_per_lb__${code}`] ?? 0) > 0);
 const showOcean = isOceanRequest || (isSinglePackage && oceanEligibleCountries.includes(targetCountryCode));
 
     // 🛡️ GUARD MARÍTIMO: bloquea cotización ocean sin dimensiones reales.
@@ -529,7 +529,7 @@ rawRates.push(...easyPostRates, ...uniqueLetterRates);
 const airCountries = Object.keys(tenantRates)
   .filter(k => k.startsWith('air_per_lb__'))
   .map(k => k.replace('air_per_lb__', ''))
-  .filter(code => Number(tenantRates[`ocean_per_cuft__${code}`] ?? 0) > 0);
+  .filter(code => Number(tenantRates[`air_per_lb__${code}`] ?? 0) > 0);
 const airServiceNames: Record<string, string> = {
     'BB': 'Barbados Direct (Air)',
     'TT': 'Trinidad Direct (Air)',
@@ -560,8 +560,8 @@ if (showAir && airCountries.includes(targetForAir)) {
         // 📈 PSS — Peak Season Surcharge
         const pssActive = rate('pss_active', undefined, 0);
         const pssPercentage = rate('pss_percentage', undefined, 0);
-        const pssStartDate = rateText('pss_start_date', undefined, '');
-        const pssEndDate = rateText('pss_end_date', undefined, '');
+        const pssStartDate = rateText('pss_start_date', undefined, '').replace(/^0$/, '');
+        const pssEndDate = rateText('pss_end_date', undefined, '').replace(/^0$/, '');
        if (pssActive === 1 && pssPercentage > 0) {
           const today = new Date().toISOString().split('T')[0];
           const inRange = (!pssStartDate && !pssEndDate) ||
@@ -601,7 +601,7 @@ if (isVipWholesale && chargeableWeight >= vipMinWeight) {
 const oceanCountries = Object.keys(tenantRates)
   .filter(k => k.startsWith('ocean_per_cuft__'))
   .map(k => k.replace('ocean_per_cuft__', ''))
-  .filter(code => Number(tenantRates[`ocean_per_cuft__${code}`] ?? 0) > 0);
+  .filter(code => Number(tenantRates[`air_per_lb__${code}`] ?? 0) > 0);
 const oceanServiceNames: Record<string, string> = {
     'BB': 'Barbados Maritime', 'TT': 'Trinidad Maritime', 'GD': 'Grenada Maritime',
     'JM': 'Jamaica Maritime', 'AG': 'Antigua Maritime', 'DM': 'Dominica Maritime',

@@ -142,8 +142,8 @@ export async function POST(req: Request) {
                 // 📈 PSS
                 const pssActive = rate('pss_active', undefined, 0);
                 const pssPercentage = rate('pss_percentage', undefined, 0);
-                const pssStartDate = rateText('pss_start_date', undefined, '');
-                const pssEndDate = rateText('pss_end_date', undefined, '');
+                const pssStartDate = rateText('pss_start_date', undefined, '').replace(/^0$/, '');
+                const pssEndDate = rateText('pss_end_date', undefined, '').replace(/^0$/, '');
                 if (pssActive === 1 && pssPercentage > 0) {
                     const today = new Date().toISOString().split('T')[0];
                     const inRange = (!pssStartDate && !pssEndDate) ||

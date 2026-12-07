@@ -430,8 +430,8 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
       const pssPercentage = tenantRates.pss_percentage as number ?? 0;
       if (pssActive === 1 && pssPercentage > 0) {
         const today = new Date().toISOString().split('T')[0];
-        const pssStart = tenantRates.pss_start_date as string ?? '';
-        const pssEnd = tenantRates.pss_end_date as string ?? '';
+        const pssStart = (tenantRates.pss_start_date as string ?? '').replace(/^0$/, '');
+        const pssEnd = (tenantRates.pss_end_date as string ?? '').replace(/^0$/, '');
         const inRange = (!pssStart && !pssEnd) ||
           ((!pssStart || today >= pssStart) && (!pssEnd || today <= pssEnd));
         if (inRange) {
