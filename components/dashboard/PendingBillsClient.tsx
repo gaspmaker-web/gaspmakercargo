@@ -423,22 +423,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
           }
       });
 
-            // 📈 PSS — Peak Season Surcharge
-      let pssSubtotal = 0;
-      const pssActive = tenantRates.pss_active as number ?? 0;
-      const pssPercentage = tenantRates.pss_percentage as number ?? 0;
-      if (pssActive === 1 && pssPercentage > 0) {
-        const today = new Date().toISOString().split('T')[0];
-        const pssStart = (tenantRates.pss_start_date as string ?? '').replace(/^0$/, '');
-        const pssEnd = (tenantRates.pss_end_date as string ?? '').replace(/^0$/, '');
-        const inRange = (!pssStart && !pssEnd) ||
-          ((!pssStart || today >= pssStart) && (!pssEnd || today <= pssEnd));
-        if (inRange) {
-          pssSubtotal = parseFloat((serviceSubtotal * pssPercentage).toFixed(2));
-        }
-      }
-
-      const taxableAmount = serviceSubtotal + handlingSubtotal + insuranceSubtotal + specialChargesSubtotal + containerFeeSubtotal + pssSubtotal;
+      const taxableAmount = serviceSubtotal + handlingSubtotal + insuranceSubtotal + specialChargesSubtotal + containerFeeSubtotal;
       
       let isPayingAura = false;
       selectedBillIds.forEach(id => {
@@ -474,7 +459,6 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
           serviceSubtotal, 
           handlingSubtotal, 
           containerFeeSubtotal,
-          pssSubtotal,
           insuranceSubtotal, 
           specialChargesSubtotal, 
           allActiveSpecialCharges, 
@@ -1087,12 +1071,6 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                 </div>
             )}
 
-            {totals.pssSubtotal > 0 && (
-                <div className="flex justify-between text-orange-300">
-                    <span className="flex items-center gap-1">📈 PSS ({parseFloat(((tenantRates.pss_percentage as number ?? 0) * 100).toFixed(2))}%)</span>
-                    <span className="font-bold">+${totals.pssSubtotal.toFixed(2)}</span>
-                </div>
-            )}
 
             {totals.insuranceSubtotal > 0 && (
                 <div className="flex justify-between text-blue-300">
@@ -1302,13 +1280,6 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
     <div className="flex justify-between text-blue-300">
         <span>{t('containerFeeLabel')}</span>
         <span>+${totals.containerFeeSubtotal.toFixed(2)}</span>
-    </div>
-)}
-
-{totals.pssSubtotal > 0 && (
-    <div className="flex justify-between text-orange-300">
-        <span>📈 PSS ({parseFloat(((tenantRates.pss_percentage as number ?? 0) * 100).toFixed(2))}%)</span>
-        <span>+${totals.pssSubtotal.toFixed(2)}</span>
     </div>
 )}
 
