@@ -392,12 +392,8 @@ if (shouldChargeHandling) {
               const vipRateAir = (tenantRates[`vip_wholesale_rate_air__${destCode}`] as number) ?? 2.80;
 
               if (rate) {
-                  // 🛡️ BLOQUEO ESTRICTO: Solo aplica VIP si NO ES Local y NO ES Marítimo
-                  if (isVip && weight >= vipMinW && !isLocalAura && !isLocal && !isOcean) {
-                      itemServicePrice = weight * vipRateAir;
-                  } else {
-                      itemServicePrice = rate.price;
-                  }
+                 // El servidor (/api/rates) ya aplica la tarifa VIP y el PSS
+itemServicePrice = rate.price;
               } else {
                   const isRetiroOAlmacenaje = bill.serviceType === 'WAREHOUSE_PICKUP' || bill.serviceType === 'STORAGE';
                   if (isRetiroOAlmacenaje) {
