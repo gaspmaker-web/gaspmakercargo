@@ -278,6 +278,7 @@ const handleSelectRate = (billId: string, rate: Rate) => {
       let count = 0;
       
       const specialChargesMap: Record<string, number> = {};
+      let missingRateCount = 0;
 
      const isVip = planType === 'VIP_WHOLESALE';
      const vipFreeDaysStart = tenantRates.vip_free_days_start ?? 22;
@@ -301,6 +302,11 @@ const isConsolidated = !isStorePickupVisual && (
               
               let billHandlingFee = 0;
               const rate = selectedRateMap[id];
+              const isRetiroOAlmacenajeBill = bill.serviceType === 'WAREHOUSE_PICKUP' || bill.serviceType === 'STORAGE';
+if (!rate && isConsolidated && !isRetiroOAlmacenajeBill) {
+    missingRateCount++;
+    return; // no suma nada hasta que elija su tarifa
+}
               const isLocalAura = rate && rate.carrier === 'Gasp Maker Cargo' && rate.service === 'Local Delivery (Aura)';
               
               // 🔥 VARIABLES DE BLOQUEO (Marítimo y Camión Local)
@@ -460,8 +466,9 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
           allActiveSpecialCharges, 
           fee, 
           total: finalTotal, 
-          appliedWallet,
-          count 
+                 appliedWallet,
+          count,
+          missingRateCount
       };
   };
   const totals = calculateTotals();
@@ -825,7 +832,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                                             <div className="flex justify-between items-start mb-4">
                                                 <div className="flex items-start gap-4">
                                                     <div 
-                                                        onClick={() => !needsQuote && toggleBill(bill.id)}
+                                                        onClick={() => (isPickup || selectedRate) && toggleBill(bill.id)}
                                                         className={`w-6 h-6 mt-1 rounded-lg border-2 flex items-center justify-center cursor-pointer transition-colors ${isSelected ? 'bg-gmc-dorado-principal border-gmc-dorado-principal text-white' : 'border-gray-300 bg-gray-50'}`}
                                                     >
                                                         {isSelected && <Check size={14} strokeWidth={4}/>}
@@ -1202,7 +1209,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
   );
 })()}
 
-                                <button onClick={handlePay} disabled={isProcessing} className="w-full py-3 bg-gmc-dorado-principal text-gmc-gris-oscuro font-bold rounded-xl flex justify-center items-center gap-2 hover:bg-white transition-colors disabled:opacity-50">
+                                <button onClick={handlePay} disabled={isProcessing || totals.count === 0 || totals.missingRateCount > 0} className="w-full py-3 bg-gmc-dorado-principal text-gmc-gris-oscuro font-bold rounded-xl flex justify-center items-center gap-2 hover:bg-white transition-colors disabled:opacity-50">
                                     {isProcessing ? <Loader2 className="animate-spin"/> : <DollarSign size={18}/>} {t('payNowBtn')}
                                 </button>
                             </div>
@@ -1226,7 +1233,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
                                 
                                 <button 
                                     onClick={handlePay} 
-                                    disabled={isProcessing} 
+                                    disabled={isProcessing || totals.count === 0 || totals.missingRateCount > 0}
                                     className="bg-[#EAD8B1] text-[#222b3c] py-3.5 px-8 rounded-xl text-base font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-2 disabled:opacity-50"
                                 >
                                     {isProcessing ? <Loader2 className="animate-spin" size={18}/> : <DollarSign size={18}/>} {tPickup('btnPay')}
