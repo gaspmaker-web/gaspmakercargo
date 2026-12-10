@@ -104,7 +104,7 @@ export async function GET(req: Request) {
 
     const shipments = await prisma.consolidatedShipment.findMany({
       where: { userId: user.id }, orderBy: { createdAt: 'desc' },
-select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true, courierService: true, finalTrackingNumber: true, createdAt: true, totalAmount: true, weightLbs: true, lengthIn: true, widthIn: true, heightIn: true, serviceType: true, destinationCountryCode: true, extraCharges: true, declaredValue: true, awbDocumentUrl: true, updatedAt: true, packages: { select: { id: true, serviceType: true, description: true, weightLbs: true, carrierTrackingNumber: true, gmcTrackingNumber: true, courier: true, createdAt: true, deliveryPhotoUrl: true, deliverySignature: true } } }
+select: { id: true, gmcShipmentNumber: true, status: true, selectedCourier: true, courierService: true, finalTrackingNumber: true, createdAt: true, totalAmount: true, weightLbs: true, lengthIn: true, widthIn: true, heightIn: true, serviceType: true, destinationCountryCode: true, extraCharges: true, auraDetails: true, declaredValue: true, awbDocumentUrl: true, updatedAt: true, packages: { select: { id: true, serviceType: true, description: true, weightLbs: true, carrierTrackingNumber: true, gmcTrackingNumber: true, courier: true, createdAt: true, deliveryPhotoUrl: true, deliverySignature: true } } }
     });
 
     // Referral stats
