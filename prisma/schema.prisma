@@ -577,3 +577,69 @@ model SmsOtp {
   @@index([userId], map: "idx_sms_otp_user_id")
   @@map("sms_otp")
 }
+
+// ============================================================================
+// PROMO CODES + GIFT CARDS + WALLET LEDGER
+// ============================================================================
+
+model PromoCode {
+  id             String            @id @default(uuid())
+  tenant_id      String?
+  code           String            @unique
+  description    String?
+  discountType   String            @default("FIXED") // FIXED | PERCENT
+  value          Float
+  maxDiscount    Float?
+  minPurchase    Float             @default(0)
+  maxUses        Int?
+  perUserLimit   Int               @default(1)
+  usedCount      Int               @default(0)
+  assignedUserId String?
+  startsAt       DateTime?
+  expiresAt      DateTime?
+  active         Boolean           @default(true)
+  createdById    String?
+  createdAt      DateTime          @default(now())
+  redemptions    PromoRedemption[]
+
+  @@index([assignedUserId])
+}
+
+model PromoRedemption {
+  id         String    @id @default(uuid())
+  promoId    String
+  userId     String
+  amount     Float
+  invoiceRef String?
+  createdAt  DateTime  @default(now())
+  promo      PromoCode @relation(fields: [promoId], references: [id])
+
+  @@index([promoId, userId])
+}
+
+model GiftCard {
+  id             String    @id @default(uuid())
+  tenant_id      String?
+  code           String    @unique
+  amount         Float
+  status         String    @default("ACTIVE") // ACTIVE | REDEEMED | VOID
+  note           String?
+  recipientEmail String?
+  expiresAt      DateTime?
+  redeemedById   String?
+  redeemedAt     DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+}
+
+model WalletTransaction {
+  id        String   @id @default(uuid())
+  userId    String
+  amount    Float
+  type      String
+  reference String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

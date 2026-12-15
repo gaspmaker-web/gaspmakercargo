@@ -113,6 +113,13 @@ export default function AdminDashboardClient({ locale }: { locale: string }) {
                 </div>
               </Link>
 
+                            <Link href={`/${locale}/dashboard-admin/promos`} className="group bg-white p-5 rounded-xl border border-gray-200 hover:border-amber-500 hover:shadow-md transition-all cursor-pointer block relative">
+                <div className="flex items-start justify-between">
+                  <div><h3 className="text-base font-bold text-gmc-gris-oscuro group-hover:text-amber-600 transition-colors">Promos and Gift Cards</h3><p className="text-xs text-gray-500 mt-1 font-medium">Create promo codes and gift cards.</p></div>
+                  <div className="bg-amber-50 p-2 rounded-lg text-amber-600 group-hover:bg-amber-100 transition-colors border border-amber-100"><Gift size={20} strokeWidth={2} /></div>
+                </div>
+              </Link>
+
               <Link href={`/${locale}/dashboard-admin/compras`} className="group bg-white p-5 rounded-xl border border-gray-200 hover:border-pink-500 hover:shadow-md transition-all cursor-pointer block relative">
                 {(stats.comprasPendientes || 0) > 0 && <span className="absolute top-4 right-4 bg-pink-600 text-white text-[10px] font-bold px-2 py-1 rounded-full animate-pulse uppercase tracking-wide lining-nums shadow-sm border border-pink-700">{stats.comprasPendientes} To Quote</span>}
                 <div className="flex items-start justify-between">

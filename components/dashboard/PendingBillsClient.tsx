@@ -109,6 +109,7 @@ const [rateErrorMap, setRateErrorMap] = useState<Record<string, string>>({}); //
   // --- CUPONES ---
   const [couponCode, setCouponCode] = useState("");
   const [discount, setDiscount] = useState(0);
+    const [appliedPromo, setAppliedPromo] = useState("");
   const [couponMsg, setCouponMsg] = useState({ type: "", text: "" });
   const [validatingCoupon, setValidatingCoupon] = useState(false);
 
@@ -444,8 +445,8 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
               isPayingAura = true;
           }
       });
-
-     const fee = (isVip && !isPayingAura) ? getProcessingFee(taxableAmount, tenantRates.processing_fee_vip_pct ?? 0) : getProcessingFee(taxableAmount, tenantRates.processing_fee_pct);
+     const feeBase = Math.max(0, taxableAmount - discount);
+     const fee = (isVip && !isPayingAura) ? getProcessingFee(feeBase, tenantRates.processing_fee_vip_pct ?? 0) : getProcessingFee(feeBase, tenantRates.processing_fee_pct);
       
       let finalTotal = Math.max(0, taxableAmount + fee - discount);
       let appliedWallet = 0;
@@ -454,7 +455,6 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
           if (appliedWallet < 0) appliedWallet = 0;
           finalTotal = finalTotal - appliedWallet;
       }
-
       const allActiveSpecialCharges = Object.entries(specialChargesMap).map(([label, amount]) => ({ label, amount }));
       
            return { 
@@ -484,37 +484,46 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
       const tempBaseTotal = totals.serviceSubtotal + totals.handlingSubtotal + totals.insuranceSubtotal + totals.specialChargesSubtotal;
 
       if (isEligibleForWelcomeBonus && tempBaseTotal >= 100) {
+          setAppliedPromo("");
           setDiscount(25.0);
           setCouponMsg({ type: "success", text: `${t('welcomeBonusApplied') || 'Welcome Bonus Auto-Applied! 🎁'} (-$25.00)` });
       } else {
+          setAppliedPromo("");
           setDiscount(0);
           setCouponMsg({ type: "", text: "" });
       }
   }, [totals.serviceSubtotal, totals.handlingSubtotal, totals.insuranceSubtotal, totals.specialChargesSubtotal, userProfile?.referredBy, userProfile?.referralRewardPaid, t]);
   
-  const handleApplyCoupon = async () => {
+   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
     if (totals.count === 0) { setCouponMsg({ type: "error", text: "Select items first." }); return; }
 
     setValidatingCoupon(true);
     setCouponMsg({ type: "", text: "" });
     setDiscount(0);
+    setAppliedPromo("");
 
     const tempBaseTotal = totals.serviceSubtotal + totals.handlingSubtotal + totals.insuranceSubtotal + totals.specialChargesSubtotal;
 
-    if (tempBaseTotal < 100) {
-      setTimeout(() => {
-        setCouponMsg({ type: "error", text: "Valid only on shipments over $100 USD." });
-        setValidatingCoupon(false);
-      }, 600);
-      return;
-    }
-
-    setTimeout(() => {
-      setDiscount(25.0);
-      setCouponMsg({ type: "success", text: "Referral Credit applied! (-$25.00)" });
+    try {
+      const res = await fetch('/api/promo/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: couponCode, subtotal: tempBaseTotal }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setDiscount(data.discount);
+        setAppliedPromo(data.code);
+        setCouponMsg({ type: "success", text: `Promo applied! (-$${Number(data.discount).toFixed(2)})` });
+      } else {
+        setCouponMsg({ type: "error", text: data.reason || "Invalid or expired code." });
+      }
+    } catch {
+      setCouponMsg({ type: "error", text: "Could not validate the code. Try again." });
+    } finally {
       setValidatingCoupon(false);
-    }, 800);
+    }
   };
 
   const handlePay = async () => {
@@ -638,6 +647,7 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
     selectedCourier: selectedCourier,  
     courierService: courierService,
     discountApplied: discount,
+        promoCode: discount > 0 && appliedPromo ? appliedPromo : undefined,
     shippingAddress: finalShippingAddress,
     walletDiscount: useWallet ? totals.appliedWallet : 0,
     idempotencyKey: idempotencyKey,

@@ -46,6 +46,7 @@ export async function POST(req: Request) {
         shopperOrderId,
         walletDiscount, 
         discountApplied,
+        promoCode,
         packageServiceType,
         idempotencyKey,
         // 🛡️ NUEVOS: Para validación de precio pickup en servidor
@@ -148,7 +149,35 @@ serverSubtotal = tenantIdLocal ? (await getTenantRateLocal(tenantIdLocal, rateKe
             console.log(`✅ Precio pickup validado — cliente: $${clientTotal} | servidor: $${serverTotal}`);
         }
     }
+       // =========================================================================
+    // 🎟️ PROMO CODE / DESCUENTO — validación en el servidor
     // =========================================================================
+    const claimedDiscount = Number(discountApplied || 0);
+    let validatedPromo: { promoId: string; discount: number } | null = null;
+
+    if (promoCode && claimedDiscount > 0) {
+        const { checkPromo, getCurrentTenantId } = await import('@/lib/promo');
+        const promoTenantId = await getCurrentTenantId();
+        const promoResult = await checkPromo({
+            code: String(promoCode),
+            userId: user.id,
+            subtotal: Number(amountNet) + claimedDiscount,
+            tenantId: promoTenantId,
+        });
+        if (!promoResult.ok) {
+          return NextResponse.json({ message: (promoResult as { ok: false; reason: string }).reason }, { status: 400 });
+        }
+        if (claimedDiscount > promoResult.discount + 0.01) {
+            return NextResponse.json({ message: 'Invalid discount. Reload the page and try again.' }, { status: 400 });
+        }
+        validatedPromo = { promoId: promoResult.promoId, discount: claimedDiscount };
+    } else if (claimedDiscount > 0) {
+        // Sin código, el único descuento permitido es el bono de bienvenida de referidos ($25).
+        const welcomeBonusOk = !!user.referredBy && !user.referralRewardPaid && claimedDiscount <= 25.01;
+        if (!welcomeBonusOk) {
+            return NextResponse.json({ message: 'Invalid discount. Reload the page and try again.' }, { status: 400 });
+        }
+    }
 
     // =========================================================================
     // 🔥 1. LÓGICA DE BILLETERA (DESCUENTO DEL SALDO)
@@ -323,6 +352,21 @@ const STRIPE_FIXED_FEE = 0.30;
         console.log(`- ❌ Condición NO cumplida. No se ejecuta la regla de referidos.`);
     }
     console.log(`----------------------------------\n`);
+
+        // 🎟️ Registrar el uso del promo code (solo después de cobrar con éxito)
+    if (validatedPromo) {
+        try {
+            const { recordRedemption } = await import('@/lib/promo');
+            await recordRedemption({
+                promoId: validatedPromo.promoId,
+                userId: user.id,
+                amount: validatedPromo.discount,
+                invoiceRef: paymentIntent.id,
+            });
+        } catch (promoErr) {
+            console.error('⚠️ Cobro exitoso pero no se pudo registrar el promo code:', promoErr);
+        }
+    }
 
     // =========================================================================
     // 4. NOTIFICACIONES & ENLACES INTELIGENTES

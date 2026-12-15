@@ -113,6 +113,7 @@ export default function PackageDetailClient({
 
   const [couponCode, setCouponCode] = useState("");
   const [discount, setDiscount] = useState(0);
+  const [appliedPromo, setAppliedPromo] = useState("");
   const [couponMsg, setCouponMsg] = useState({ type: "", text: "" });
   const [validatingCoupon, setValidatingCoupon] = useState(false);
 
@@ -211,13 +212,15 @@ export default function PackageDetailClient({
   useEffect(() => {
     if (selectedRate) {
       const isEligibleForWelcomeBonus = userProfile?.referredBy && !userProfile?.referralRewardPaid;
-      
+
       const tempBaseAmount = selectedRate.price + handlingFee + insuranceCost + totalSpecialCharges;
 
       if (isEligibleForWelcomeBonus && tempBaseAmount >= 100) {
+        setAppliedPromo("");
         setDiscount(25.0);
         setCouponMsg({ type: "success", text: `${t("welcomeBonus")} (-$25.00)` });
       } else {
+        setAppliedPromo("");
         setDiscount(0);
         setCouponMsg({ type: "", text: "" });
       }
@@ -303,38 +306,53 @@ export default function PackageDetailClient({
     }
   };
 
-  const handleApplyCoupon = async () => {
+   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
     if (!selectedRate) { setCouponMsg({ type: "error", text: "Select a shipping method first." }); return; }
 
     setValidatingCoupon(true);
     setCouponMsg({ type: "", text: "" });
     setDiscount(0);
-
-    if (selectedRate.price < 100) {
-      setTimeout(() => {
-        setCouponMsg({ type: "error", text: "Give $25, Get $25: Valid only on shipments over $100 USD." });
-        setValidatingCoupon(false);
-      }, 600);
-      return;
-    }
+    setAppliedPromo("");
 
     const cleanInput = couponCode.trim().toUpperCase();
     const actualReferrer = userProfile?.referredBy ? userProfile.referredBy.trim().toUpperCase() : null;
     const isBonusUsed = userProfile?.referralRewardPaid === true;
 
-    setTimeout(() => {
-      if (cleanInput === actualReferrer && !isBonusUsed) {
-        setDiscount(25.0);
-        setCouponMsg({ type: "success", text: "Welcome Bonus applied! 🎁 (-$25.00)" });
-      } else if (cleanInput === actualReferrer && isBonusUsed) {
+    // 1) Código de referido (lógica de siempre)
+    if (actualReferrer && cleanInput === actualReferrer) {
+      if (selectedRate.price < 100) {
+        setCouponMsg({ type: "error", text: "Give $25, Get $25: Valid only on shipments over $100 USD." });
+      } else if (isBonusUsed) {
         setCouponMsg({ type: "error", text: "This welcome bonus has already been used." });
       } else {
-        setCouponMsg({ type: "error", text: "Invalid promo code." });
+        setDiscount(25.0);
+        setCouponMsg({ type: "success", text: "Welcome Bonus applied! 🎁 (-$25.00)" });
       }
-      
       setValidatingCoupon(false);
-    }, 800);
+      return;
+    }
+
+    // 2) Promo code (validado en el servidor)
+    try {
+      const subtotal = selectedRate.price + handlingFee + insuranceCost + totalSpecialCharges;
+      const res = await fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: couponCode, subtotal }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setDiscount(data.discount);
+        setAppliedPromo(data.code);
+        setCouponMsg({ type: "success", text: `Promo applied! (-$${Number(data.discount).toFixed(2)})` });
+      } else {
+        setCouponMsg({ type: "error", text: data.reason || "Invalid promo code." });
+      }
+    } catch (e) {
+      setCouponMsg({ type: "error", text: "Could not validate the code. Try again." });
+    }
+    setValidatingCoupon(false);
   };
 
   const handlePay = async () => {
@@ -354,7 +372,7 @@ export default function PackageDetailClient({
 
     const servicePrice = selectedRate.price;
     const baseAmount = servicePrice + handlingFee + insuranceCost + totalSpecialCharges;
-    const fee = getProcessingFee ? getProcessingFee(baseAmount, tenantRates.processing_fee_pct) : baseAmount * 0.0727;
+        const fee = getProcessingFee ? getProcessingFee(Math.max(0, baseAmount - discount), tenantRates.processing_fee_pct) : Math.max(0, baseAmount - discount) * 0.0727;
     const total = finalTotalAmount;
 
     const formattedAddress = `${currentDestination.name} | ${currentDestination.address}, ${currentDestination.cityZip}, ${currentDestination.countryCode || currentDestination.countryName} | Tel: ${currentDestination.phone || 'N/A'}`;
@@ -369,7 +387,8 @@ export default function PackageDetailClient({
           serviceType: "SINGLE_SHIPMENT",
           description: `Envío ${pkg.gmcTrackingNumber} via ${selectedRate.carrier}`,
           packageIds: [pkg.id],
-          discountApplied: discount,
+           discountApplied: discount,
+          promoCode: discount > 0 && appliedPromo ? appliedPromo : undefined,
           shippingAddress: formattedAddress,
           walletDiscount: useWallet ? appliedWalletAmount : 0,
           selectedCourier: selectedRate.carrier,
@@ -444,7 +463,8 @@ export default function PackageDetailClient({
 
   const servicePrice = selectedRate ? selectedRate.price : 0; 
   const baseAmount = servicePrice + handlingFee + insuranceCost + totalSpecialCharges;
- const processingFee = selectedRate ? (getProcessingFee ? getProcessingFee(baseAmount, tenantRates.processing_fee_pct) : baseAmount * 0.0727) : 0;
+  const feeBase = Math.max(0, baseAmount - discount);
+  const processingFee = selectedRate ? (getProcessingFee ? getProcessingFee(feeBase, tenantRates.processing_fee_pct) : feeBase * 0.0727) : 0;
   
   let finalTotalAmount = Math.max(0, servicePrice + processingFee + handlingFee + insuranceCost + totalSpecialCharges - discount);
   let appliedWalletAmount = 0;
