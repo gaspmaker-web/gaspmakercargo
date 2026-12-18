@@ -321,6 +321,17 @@
     "amazonDisclaimer": "* En tant que Partenaire Amazon, je réalise un bénéfice sur les achats remplissant les conditions requises."
   },
   "Referral": {
+        "giftTitle": "Utiliser une carte cadeau",
+    "giftText": "Saisissez votre code pour ajouter sa valeur à votre solde. Vous pouvez utiliser votre solde lors du paiement.",
+    "giftPlaceholder": "GIFT-XXXX-XXXX-XXXX",
+    "giftBtn": "Utiliser",
+    "giftBtnBusy": "Utilisation...",
+    "giftSuccess": "Carte cadeau utilisée ! ${amount} ajoutés à votre solde.",
+    "giftErrorEmpty": "Saisissez le code de la carte cadeau.",
+    "giftErrorInvalid": "Code de carte cadeau invalide.",
+    "giftErrorUsed": "Cette carte cadeau a déjà été utilisée ou n’est plus valide.",
+    "giftErrorExpired": "Cette carte cadeau a expiré.",
+    "giftErrorGeneric": "Impossible d’utiliser la carte cadeau. Réessayez.",
     "bannerTitle": "Obtenez 25 $ USD",
     "bannerSubtitle": "Invitez des amis et gagnez du crédit.",
     "title": "Programme de Parrainage",

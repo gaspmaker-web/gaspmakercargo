@@ -321,6 +321,17 @@
     "amazonDisclaimer": "* Como Afiliado de Amazon, percibo dinero con las compras elegibles."
   },
   "Referral": {
+        "giftTitle": "Canjear una tarjeta de regalo",
+    "giftText": "Escribe tu código para sumar su valor a tu saldo. Puedes usar tu saldo cuando pagues.",
+    "giftPlaceholder": "GIFT-XXXX-XXXX-XXXX",
+    "giftBtn": "Canjear",
+    "giftBtnBusy": "Canjeando...",
+    "giftSuccess": "¡Tarjeta canjeada! Se sumaron ${amount} a tu saldo.",
+    "giftErrorEmpty": "Escribe el código de la tarjeta de regalo.",
+    "giftErrorInvalid": "Código de tarjeta de regalo inválido.",
+    "giftErrorUsed": "Esta tarjeta de regalo ya fue usada o ya no es válida.",
+    "giftErrorExpired": "Esta tarjeta de regalo venció.",
+    "giftErrorGeneric": "No se pudo canjear la tarjeta. Inténtalo de nuevo.",
     "bannerTitle": "Consigue $25 USD",
     "bannerSubtitle": "Invita amigos y gana saldo.",
     "title": "Programa de Referidos",

@@ -321,6 +321,17 @@
     "amazonDisclaimer": "* Como Associado da Amazon, ganho com compras qualificadas."
   },
   "Referral": {
+        "giftTitle": "Resgatar um cartão-presente",
+    "giftText": "Digite seu código para somar o valor ao seu saldo. Você pode usar seu saldo ao pagar.",
+    "giftPlaceholder": "GIFT-XXXX-XXXX-XXXX",
+    "giftBtn": "Resgatar",
+    "giftBtnBusy": "Resgatando...",
+    "giftSuccess": "Cartão-presente resgatado! ${amount} adicionados ao seu saldo.",
+    "giftErrorEmpty": "Digite o código do cartão-presente.",
+    "giftErrorInvalid": "Código de cartão-presente inválido.",
+    "giftErrorUsed": "Este cartão-presente já foi usado ou não é mais válido.",
+    "giftErrorExpired": "Este cartão-presente expirou.",
+    "giftErrorGeneric": "Não foi possível resgatar o cartão. Tente novamente.",
     "bannerTitle": "Ganhe $25 USD",
     "bannerSubtitle": "Convide amigos e ganhe crédito.",
     "title": "Programa de Indicação",

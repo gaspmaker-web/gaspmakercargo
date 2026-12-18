@@ -1,6 +1,6 @@
 "use client";
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl'; 
 import { Copy, Gift, DollarSign, CheckCircle, Share2, Users, HelpCircle, AlertCircle, ShieldAlert } from 'lucide-react';
 
@@ -13,6 +13,50 @@ interface ReferralClientProps {
 export default function ReferralClient({ referralCode, walletBalance, referralLink }: ReferralClientProps) {
     const t = useTranslations('Referral'); 
     const [copied, setCopied] = useState(false);
+
+    const router = useRouter();
+    const [balance, setBalance] = useState(walletBalance);
+    const [giftCode, setGiftCode] = useState('');
+    const [giftBusy, setGiftBusy] = useState(false);
+    const [giftMsg, setGiftMsg] = useState<{ type: 'success' | 'error' | ''; text: string }>({ type: '', text: '' });
+
+    useEffect(() => { setBalance(walletBalance); }, [walletBalance]);
+
+    const GIFT_ERRORS: Record<string, string> = {
+        EMPTY: 'giftErrorEmpty',
+        INVALID: 'giftErrorInvalid',
+        USED: 'giftErrorUsed',
+        EXPIRED: 'giftErrorExpired',
+    };
+
+    // Canjear tarjeta de regalo
+    const handleRedeem = async () => {
+        const code = giftCode.trim();
+        if (!code || giftBusy) return;
+        setGiftBusy(true);
+        setGiftMsg({ type: '', text: '' });
+        try {
+            const res = await fetch('/api/gift-cards/redeem', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+                const added = Number(data.amount) || 0;
+                setBalance((b) => b + added);
+                setGiftMsg({ type: 'success', text: t('giftSuccess', { amount: added.toFixed(2) }) });
+                setGiftCode('');
+                router.refresh();
+            } else {
+                setGiftMsg({ type: 'error', text: t(GIFT_ERRORS[data.code] || 'giftErrorGeneric') });
+            }
+        } catch {
+            setGiftMsg({ type: 'error', text: t('giftErrorGeneric') });
+        } finally {
+            setGiftBusy(false);
+        }
+    };
 
     // Función Copiar
     const handleCopy = () => {
@@ -60,10 +104,38 @@ export default function ReferralClient({ referralCode, walletBalance, referralLi
                         <p className="text-[10px] text-gray-300 uppercase font-bold tracking-wider mb-1">{t('creditAvailable')}</p>
                         {/* 🔥 NÚMEROS RECTOS Y MODERNOS (lining-nums) */}
                         <p className="text-4xl font-extrabold text-white lining-nums tracking-tight font-montserrat">
-                            ${walletBalance.toFixed(2)}
+                            ${balance.toFixed(2)}
                         </p>
                     </div>
                 </div>
+            </div>
+
+            {/* GIFT CARD */}
+            <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-6">
+                <h2 className="text-lg font-bold text-gmc-gris-oscuro mb-1">{t('giftTitle')}</h2>
+                <p className="text-sm text-gray-500 mb-4">{t('giftText')}</p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                    <input
+                        type="text"
+                        value={giftCode}
+                        onChange={(e) => setGiftCode(e.target.value.toUpperCase())}
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleRedeem(); }}
+                        placeholder={t('giftPlaceholder')}
+                        className="flex-1 border border-gray-300 rounded-xl px-4 py-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-gmc-dorado-principal"
+                    />
+                    <button
+                        onClick={handleRedeem}
+                        disabled={giftBusy || !giftCode.trim()}
+                        className="px-6 py-3 rounded-xl font-bold bg-gmc-dorado-principal text-gmc-gris-oscuro hover:brightness-105 disabled:opacity-50 transition-all"
+                    >
+                        {giftBusy ? t('giftBtnBusy') : t('giftBtn')}
+                    </button>
+                </div>
+                {giftMsg.text && (
+                    <p className={`mt-3 text-sm font-semibold ${giftMsg.type === 'success' ? 'text-green-600' : 'text-red-600'}`}>
+                        {giftMsg.text}
+                    </p>
+                )}
             </div>
 
             {/* 2. HERO SECTION */}

@@ -321,6 +321,17 @@
     "amazonDisclaimer": "* As an Amazon Associate I earn from qualifying purchases."
   },
   "Referral": {
+        "giftTitle": "Redeem a gift card",
+    "giftText": "Enter your code to add its value to your balance. You can use your balance when you pay.",
+    "giftPlaceholder": "GIFT-XXXX-XXXX-XXXX",
+    "giftBtn": "Redeem",
+    "giftBtnBusy": "Redeeming...",
+    "giftSuccess": "Gift card redeemed! +${amount} added to your balance.",
+    "giftErrorEmpty": "Enter a gift card code.",
+    "giftErrorInvalid": "Invalid gift card code.",
+    "giftErrorUsed": "This gift card was already used or is no longer valid.",
+    "giftErrorExpired": "This gift card has expired.",
+    "giftErrorGeneric": "Could not redeem the gift card. Try again.",
     "bannerTitle": "Get $25 USD",
     "bannerSubtitle": "Invite friends and earn credit.",
     "title": "Referral Program",
