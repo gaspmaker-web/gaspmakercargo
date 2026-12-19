@@ -11,7 +11,7 @@ export async function POST(req: Request) {
     const prisma = (await import('@/lib/prisma')).default;
     const { getSessionUser, normalizeCode, getCurrentTenantId } = await import('@/lib/promo');
 
-    const user = await getSessionUser();
+    const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ ok: false, code: 'UNAUTHORIZED' }, { status: 401 });
 
     const { code } = await req.json();

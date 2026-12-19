@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   try {
     const { getSessionUser, checkPromo, getCurrentTenantId } = await import('@/lib/promo');
 
-    const user = await getSessionUser();
+    const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ ok: false, reason: 'Unauthorized' }, { status: 401 });
 
     if (tooManyAttempts(user.id)) {

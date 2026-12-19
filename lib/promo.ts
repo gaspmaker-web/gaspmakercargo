@@ -23,12 +23,19 @@ export function generateCode(prefix: string, groups = 3, groupLen = 4): string {
   return `${prefix}-${parts.join('-')}`;
 }
 
-export async function getSessionUser(): Promise<{ id: string; role: string } | null> {
+export async function getSessionUser(req?: Request): Promise<{ id: string; role: string } | null> {
   const { auth } = await import('@/auth');
   const session = await auth();
   const u = session?.user as any;
-  if (!u?.id) return null;
-  return { id: String(u.id), role: String(u.role || '') };
+  if (u?.id) return { id: String(u.id), role: String(u.role || '') };
+
+  // App móvil: token Bearer
+  if (req) {
+    const { getMobileUser } = await import('@/lib/getMobileUser');
+    const m = await getMobileUser(req);
+    if (m?.id) return { id: String(m.id), role: String(m.role || '') };
+  }
+  return null;
 }
 
 export async function getCurrentTenantId(): Promise<string | null> {
