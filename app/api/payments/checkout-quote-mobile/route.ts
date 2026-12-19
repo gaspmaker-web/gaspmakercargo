@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 
 export const dynamic = 'force-dynamic';
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
 export async function POST(req: Request) {
   try {
     const { auth } = await import("@/auth");
@@ -37,14 +35,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Missing required fields." }, { status: 400 });
     }
 
-    const basePrice = round2(Number(price));
-    if (!(basePrice > 0)) {
-      return NextResponse.json({ message: "Invalid price." }, { status: 400 });
-    }
-
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { stripeCustomerId: true, email: true, name: true, walletBalance: true }
+      select: { stripeCustomerId: true, email: true, name: true }
     });
 
     let customerId = user?.stripeCustomerId;
@@ -58,35 +51,21 @@ export async function POST(req: Request) {
       await prisma.user.update({ where: { id: userId }, data: { stripeCustomerId: customerId } });
     }
 
-    // 🎟️ Código promocional (validado en el servidor)
-    let promoId = '';
-    let promoCodeUsed = '';
-    let promoDiscount = 0;
-    if (promoCode) {
-      const { checkPromo, getCurrentTenantId } = await import('@/lib/promo');
-      const promoResult = await checkPromo({
-        code: String(promoCode),
-        userId,
-        subtotal: basePrice,
-        tenantId: await getCurrentTenantId(),
-      });
-      if (!promoResult.ok) {
-        return NextResponse.json({ message: (promoResult as { ok: false; reason: string }).reason }, { status: 400 });
-      }
-      promoId = promoResult.promoId;
-      promoCodeUsed = promoResult.code;
-      promoDiscount = round2(promoResult.discount);
+    // 🎟️💰 Descuentos (código + saldo), siempre validados en el servidor
+    const { computeDiscounts } = await import('@/lib/payment-discounts');
+    const discounts = await computeDiscounts({
+      userId,
+      subtotal: price,
+      promoCode,
+      useWallet: useWallet === true,
+      scope: 'SHIPPING',
+    });
+    if (!discounts.ok) {
+      const err = discounts as { ok: false; status: number; message: string };
+      return NextResponse.json({ message: err.message }, { status: err.status });
     }
 
-    // 💰 Saldo de la billetera (se lee de la base, nunca del cliente)
-    let walletUsed = 0;
-    const balance = Number(user?.walletBalance || 0);
-    if (useWallet === true && balance > 0) {
-      walletUsed = round2(Math.max(0, Math.min(balance, basePrice - promoDiscount - 0.50)));
-    }
-
-    const finalAmount = round2(basePrice - promoDiscount - walletUsed);
-    const amountCents = Math.round(finalAmount * 100);
+    const amountCents = Math.round(discounts.finalAmount * 100);
     if (amountCents < 50) return NextResponse.json({ message: "Amount too low." }, { status: 400 });
 
     const ephemeralKeyObj = await stripe.ephemeralKeys.create(
@@ -107,11 +86,7 @@ export async function POST(req: Request) {
         price:           String(price),
         userId,
         packageCount:    String(Array.isArray(packageIds) ? packageIds.length : 0),
-        promoId,
-        promoCode:       promoCodeUsed,
-        promoDiscount:   String(promoDiscount),
-        walletUsed:      String(walletUsed),
-        amountCharged:   String(finalAmount),
+        ...discounts.metadata,
       },
     });
 
@@ -120,9 +95,9 @@ export async function POST(req: Request) {
       paymentIntentId: pi.id,
       ephemeralKey:    ephemeralKeyObj.secret,
       customerId,
-      amountCharged:   finalAmount,
-      promoDiscount,
-      walletUsed,
+      amountCharged:   discounts.finalAmount,
+      promoDiscount:   discounts.promoDiscount,
+      walletUsed:      discounts.walletUsed,
     });
 
   } catch (error: any) {

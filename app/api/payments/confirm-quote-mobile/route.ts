@@ -42,9 +42,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 
-    const { consolidationId, carrier, service, price, promoId, promoDiscount, walletUsed } = pi.metadata;
+    const { consolidationId, carrier, service, price } = pi.metadata;
 
-    // Reclamo atómico: solo la primera confirmación ejecuta los efectos (saldo, canje de código)
+    // Reclamo atómico: solo la primera confirmación ejecuta los efectos
     const claim = await prisma.consolidatedShipment.updateMany({
       where: { id: consolidationId, status: { not: 'PAGADO' } },
       data: {
@@ -65,42 +65,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true }); // ya estaba confirmado
     }
 
-    // 💰 Restar saldo usado + dejar rastro en el historial
-    const walletUsedNum = Number(walletUsed || 0);
-    if (walletUsedNum > 0) {
-      const dec = await prisma.user.updateMany({
-        where: { id: userId, walletBalance: { gte: walletUsedNum } },
-        data: { walletBalance: { decrement: walletUsedNum } },
-      });
-      if (dec.count === 0) {
-        console.error(`⚠️ confirm-quote-mobile: saldo insuficiente al confirmar. user=${userId} pi=${pi.id} walletUsed=${walletUsedNum}`);
-      } else {
-        await prisma.walletTransaction.create({
-          data: {
-            userId,
-            amount: -walletUsedNum,
-            type: 'QUOTE_PAYMENT',
-            reference: pi.id,
-            note: `Quote payment ${consolidationId}`,
-          },
-        });
-      }
-    }
-
-    // 🎟️ Registrar el uso del código (solo después de cobrar con éxito)
-    if (promoId) {
-      try {
-        const { recordRedemption } = await import('@/lib/promo');
-        await recordRedemption({
-          promoId,
-          userId,
-          amount: Number(promoDiscount || 0),
-          invoiceRef: pi.id,
-        });
-      } catch (promoErr) {
-        console.error('⚠️ Cobro exitoso pero no se pudo registrar el promo code:', promoErr);
-      }
-    }
+    // 💰🎟️ Cerrar descuentos: saldo + historial + canje del código
+    const { settleDiscounts } = await import('@/lib/payment-discounts');
+    await settleDiscounts({
+      userId,
+      paymentIntentId: pi.id,
+      metadata: pi.metadata as Record<string, string>,
+      type: 'QUOTE_PAYMENT',
+      note: `Quote payment ${consolidationId}`,
+    });
 
     return NextResponse.json({ ok: true });
 
