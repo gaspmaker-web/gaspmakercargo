@@ -6,22 +6,75 @@ export type DiscountScope = 'SHIPPING' | 'PICKUP' | 'SHOPPER' | 'ALL_DEBT' | 'ST
 // Los códigos promocionales solo en los servicios con margen.
 const PROMO_SCOPES: DiscountScope[] = ['SHIPPING', 'PICKUP', 'SHOPPER'];
 
+// Límite de intentos fallidos de código (en memoria, por instancia del servidor)
+const failedAttempts = new Map<string, { count: number; resetAt: number }>();
+const MAX_FAILED = 10;
+const WINDOW_MS = 10 * 60 * 1000;
+
+function isBlocked(userId: string): boolean {
+  const e = failedAttempts.get(userId);
+  if (!e) return false;
+  if (Date.now() > e.resetAt) { failedAttempts.delete(userId); return false; }
+  return e.count >= MAX_FAILED;
+}
+function registerFailure(userId: string) {
+  const now = Date.now();
+  const e = failedAttempts.get(userId);
+  if (!e || now > e.resetAt) failedAttempts.set(userId, { count: 1, resetAt: now + WINDOW_MS });
+  else e.count += 1;
+}
+
 export type DiscountResult =
   | {
       ok: true;
-      subtotal: number;
+      subtotal: number;      // monto original recibido
+      net: number;           // monto sin cargo de procesamiento
       promoId: string;
       promoCode: string;
       promoDiscount: number;
       walletUsed: number;
-      finalAmount: number;
+      feeAmount: number;     // cargo de procesamiento sobre lo que va a la tarjeta
+      finalAmount: number;   // lo que se cobra en Stripe
       metadata: Record<string, string>;
     }
   | { ok: false; status: number; message: string };
 
+async function getPricingContext(userId: string) {
+  const prisma = (await import('@/lib/prisma')).default;
+
+  let pct = 0.044;
+  let fixed = 0.30;
+  let vipPct = 0;
+  try {
+    const { getCurrentTenantId } = await import('@/lib/promo');
+    const { getTenantRate } = await import('@/lib/tenant-rates');
+    const tenantId = await getCurrentTenantId();
+    if (tenantId) {
+      pct = (await getTenantRate(tenantId, 'processing_fee_pct')) ?? 0.044;
+      fixed = (await getTenantRate(tenantId, 'stripe_fixed_fee')) ?? 0.30;
+      vipPct = (await getTenantRate(tenantId, 'processing_fee_vip_pct')) ?? 0;
+    }
+  } catch (e) {
+    console.error('payment-discounts: no se pudieron leer las tarifas, uso valores por defecto', e);
+  }
+
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { planType: true, walletBalance: true },
+  });
+  const isVip = u?.planType === 'VIP_WHOLESALE';
+
+  return {
+    pct: isVip ? Number(vipPct) : Number(pct),
+    fixed: isVip ? 0 : Number(fixed),
+    balance: Number(u?.walletBalance || 0),
+  };
+}
+
 /**
  * ANTES de cobrar: valida el código, lee el saldo real de la base y calcula el monto final.
- * Nada de lo que manda el cliente se acepta sin verificar.
+ * feeIncluded=true: el subtotal ya trae el cargo de procesamiento adentro (caso de la app);
+ * el descuento se aplica al neto y el cargo se recalcula sobre lo que queda en la tarjeta.
  */
 export async function computeDiscounts(opts: {
   userId: string;
@@ -29,11 +82,16 @@ export async function computeDiscounts(opts: {
   promoCode?: string | null;
   useWallet?: boolean;
   scope: DiscountScope;
+  feeIncluded?: boolean;
 }): Promise<DiscountResult> {
-  const prisma = (await import('@/lib/prisma')).default;
-
   const subtotal = round2(Number(opts.subtotal));
   if (!(subtotal > 0)) return { ok: false, status: 400, message: 'Invalid amount.' };
+
+  const feeIncluded = opts.feeIncluded === true;
+  const { pct, fixed, balance } = await getPricingContext(opts.userId);
+
+  const net = feeIncluded ? round2(subtotal * (1 - pct) - fixed) : subtotal;
+  if (!(net > 0)) return { ok: false, status: 400, message: 'Invalid amount.' };
 
   let promoId = '';
   let promoCode = '';
@@ -43,14 +101,18 @@ export async function computeDiscounts(opts: {
     if (!PROMO_SCOPES.includes(opts.scope)) {
       return { ok: false, status: 400, message: 'Promo codes are not available for this payment.' };
     }
+    if (isBlocked(opts.userId)) {
+      return { ok: false, status: 429, message: 'Too many attempts. Try again in a few minutes.' };
+    }
     const { checkPromo, getCurrentTenantId } = await import('@/lib/promo');
     const r = await checkPromo({
       code: String(opts.promoCode),
       userId: opts.userId,
-      subtotal,
+      subtotal: net,
       tenantId: await getCurrentTenantId(),
     });
     if (!r.ok) {
+      registerFailure(opts.userId);
       return { ok: false, status: 400, message: (r as { ok: false; reason: string }).reason };
     }
     promoId = r.promoId;
@@ -58,24 +120,37 @@ export async function computeDiscounts(opts: {
     promoDiscount = round2(r.discount);
   }
 
+  // Neto mínimo que deja un cobro de al menos $0.50 en Stripe
+  const minNet = feeIncluded ? round2(Math.max(0, 0.50 * (1 - pct) - fixed)) : 0.50;
+
   let walletUsed = 0;
-  if (opts.useWallet === true) {
-    const u = await prisma.user.findUnique({ where: { id: opts.userId }, select: { walletBalance: true } });
-    const balance = Number(u?.walletBalance || 0);
-    if (balance > 0) {
-      walletUsed = round2(Math.max(0, Math.min(balance, subtotal - promoDiscount - 0.50)));
-    }
+  if (opts.useWallet === true && balance > 0) {
+    walletUsed = round2(Math.max(0, Math.min(balance, net - promoDiscount - minNet)));
   }
 
-  const finalAmount = round2(subtotal - promoDiscount - walletUsed);
+  const remainingNet = round2(net - promoDiscount - walletUsed);
+
+  let finalAmount: number;
+  if (promoDiscount === 0 && walletUsed === 0) {
+    finalAmount = subtotal; // sin descuentos: exactamente el monto original
+  } else if (feeIncluded) {
+    finalAmount = round2((remainingNet + fixed) / (1 - pct));
+    if (finalAmount < 0.5) finalAmount = 0.5;
+  } else {
+    finalAmount = remainingNet;
+  }
+
+  const feeAmount = feeIncluded ? round2(Math.max(0, finalAmount - remainingNet)) : 0;
 
   return {
     ok: true,
     subtotal,
+    net,
     promoId,
     promoCode,
     promoDiscount,
     walletUsed,
+    feeAmount,
     finalAmount,
     metadata: {
       promoId,
@@ -89,7 +164,7 @@ export async function computeDiscounts(opts: {
 
 /**
  * DESPUÉS de confirmar el pago en Stripe: resta el saldo (con historial) y registra el canje.
- * Quien la llama debe asegurar que se ejecuta UNA sola vez por pago (reclamo atómico del envío).
+ * Quien la llama debe asegurar que se ejecuta UNA sola vez por pago (reclamo atómico).
  */
 export async function settleDiscounts(opts: {
   userId: string;

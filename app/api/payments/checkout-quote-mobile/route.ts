@@ -59,6 +59,7 @@ export async function POST(req: Request) {
       promoCode,
       useWallet: useWallet === true,
       scope: 'SHIPPING',
+      feeIncluded: true,
     });
     if (!discounts.ok) {
       const err = discounts as { ok: false; status: number; message: string };
