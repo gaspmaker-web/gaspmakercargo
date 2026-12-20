@@ -37,20 +37,48 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Payment not completed" }, { status: 400 });
     }
 
+    // 🔒 El pago debe ser de este usuario y de este tipo
+    if (pi.metadata.userId !== userId || pi.metadata.type !== 'SHIPMENT_PAYMENT') {
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    }
+
     const { shipmentId, packageIds: pkgRaw } = pi.metadata;
     const packageIds = pkgRaw ? pkgRaw.split(',').filter(Boolean) : [];
 
-    await prisma.consolidatedShipment.update({
-      where: { id: shipmentId },
+    // 🔒 Reclamo atómico: solo una confirmación puede marcar el envío como pagado
+    const claim = await prisma.consolidatedShipment.updateMany({
+      where: { id: shipmentId, userId, paidAt: null, status: { not: 'PAGADO' } },
       data: { status: 'PAGADO', paidAt: new Date() },
     });
 
+    if (claim.count === 0) {
+      // Ya estaba pagado (confirmación repetida) o no existe: no se liquida nada otra vez
+      const exists = await prisma.consolidatedShipment.findUnique({
+        where: { id: shipmentId },
+        select: { id: true, userId: true },
+      });
+      if (!exists || exists.userId !== userId) {
+        return NextResponse.json({ message: "Shipment not found." }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     if (packageIds.length > 0) {
       await prisma.package.updateMany({
-        where: { id: { in: packageIds } },
+        where: { id: { in: packageIds }, userId },
         data: { status: 'PAGADO' },
       });
     }
+
+    // 🎟️💰 Restar saldo (con historial) y registrar el canje del código
+    const { settleDiscounts } = await import('@/lib/payment-discounts');
+    await settleDiscounts({
+      userId,
+      paymentIntentId: pi.id,
+      metadata: pi.metadata,
+      type: 'SHIPMENT_PAYMENT',
+      note: `Shipment payment ${shipmentId}`,
+    });
 
     return NextResponse.json({ ok: true });
 
