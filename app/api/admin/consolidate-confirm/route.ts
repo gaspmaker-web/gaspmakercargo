@@ -166,6 +166,7 @@ export async function POST(req: Request) {
                 updateData.totalAmount = 0;
                 updateData.extraCharges = {
                     ...(mergedExtraCharges),
+                     ...(containerType && containerFee ? { containerType, containerFee: parseFloat(containerFee) || 0 } : {}),
                     airFreight: parseFloat(priceAir.toFixed(2)),
                     consolidationFee,
                     stripeFee,
