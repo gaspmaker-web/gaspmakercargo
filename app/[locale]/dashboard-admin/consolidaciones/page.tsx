@@ -20,6 +20,7 @@ import ConsolidationCard from '@/components/admin/ConsolidationCard';
 import SearchConsolidations from '@/components/admin/SearchConsolidations';
 import CashPaymentButton from '@/components/admin/CashPaymentButton';
 import BotonConfirmarZelle from '@/components/admin/BotonConfirmarZelle';
+import EditConsolidationButton from '@/components/admin/EditConsolidationButton';
 
 // 👇 1. IMPORTAR EL COMPONENTE NUEVO
 import BotonComprarLabelConsolidado from '@/components/admin/BotonComprarLabelConsolidado';
@@ -178,9 +179,11 @@ if (s === 'PENDIENTE_ZELLE') return false;
                                         </p>
                                     </div>
                                   <div className="border-t border-gray-200 pt-2 mt-1">
-    <div className="flex justify-between items-center mb-2">
-        <p className="text-lg font-bold text-gray-800">${envio.totalAmount?.toFixed(2)}</p>
-        <p className="text-[10px] text-gray-400 uppercase">Outstanding</p>
+     <div className="flex justify-between items-center mb-2">
+        <p className="text-sm font-semibold text-gray-600">{envio.packages?.length || 0} boxes · pending payment</p>
+        {envio.status === 'PENDIENTE_PAGO' && !isLocalDelivery && !isPickup && (
+            <EditConsolidationButton shipment={envio} />
+        )}
     </div>
    {isPickup && (
     <CashPaymentButton shipmentId={envio.id} shipmentNumber={envio.gmcShipmentNumber || ''} />
