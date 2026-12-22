@@ -1,5 +1,5 @@
 // lib/consolidation-pricing.ts
-// Precio de consolidaciones AÉREAS. Función pura: no toca la base de datos.
+// Precio de consolidaciones AÉREAS y MARÍTIMAS. Función pura: no toca la base de datos.
 // TODO sale de tenant_rates (lo que devuelve getTenantRates). No hay valores de respaldo:
 // si falta una tarifa necesaria, devuelve su nombre en `missing` y no calcula nada.
 //
@@ -27,10 +27,10 @@ export interface AirPriceInput {
   packages: PricingPackage[];
   countryCode: string;
   tenantRates: TenantRates;
-  isVip?: boolean;              // user.planType === 'VIP_WHOLESALE'
+  isVip?: boolean; // user.planType === 'VIP_WHOLESALE'
   noConsolidationFee?: boolean; // user.noConsolidationFee
-  timeZone?: string;            // zona horaria para el "día del mes" de los días gratis VIP
-  today?: string;               // YYYY-MM-DD, solo para pruebas del PSS
+  timeZone?: string; // zona horaria para el "día del mes" de los días gratis VIP
+  today?: string; // YYYY-MM-DD, solo para pruebas del PSS
 }
 
 export interface AirPriceResult {
@@ -77,10 +77,62 @@ function readers(tenantRates: TenantRates) {
   return { missing, has, need, optional, text };
 }
 
+type Readers = ReturnType<typeof readers>;
+
 function dayOfMonth(date: string | Date, timeZone?: string): number {
   const part = new Intl.DateTimeFormat('en-US', { timeZone, day: 'numeric' }).format(new Date(date));
   return parseInt(part, 10);
 }
+
+// ---------- Piezas comunes a aéreo y marítimo: cargo por paquete y procesamiento ----------
+
+interface FeeRates {
+  handlingRate: number;
+  freeStart: number;
+  freeEnd: number;
+  feePct: number;
+  feeFixed: number;
+}
+
+function readFeeRates(r: Readers, isVip: boolean, exempt: boolean): FeeRates {
+  return {
+    handlingRate: exempt ? 0 : isVip ? r.need('handling_vip') : r.need('handling_standard'),
+    freeStart: isVip && !exempt ? r.need('vip_free_days_start') : 0,
+    freeEnd: isVip && !exempt ? r.need('vip_free_days_end') : 0,
+    feePct: isVip ? r.need('processing_fee_vip_pct') : r.need('processing_fee_pct'),
+    feeFixed: isVip ? 0 : r.need('stripe_fixed_fee'),
+  };
+}
+
+// Sin documentos; el VIP no paga los paquetes recibidos en la ventana de días gratis
+function countChargeablePackages(
+  packages: PricingPackage[],
+  isVip: boolean,
+  exempt: boolean,
+  fees: FeeRates,
+  timeZone?: string
+): number {
+  let count = 0;
+  for (const p of (packages || []).filter((x) => !x.isDocument)) {
+    if (isVip && !exempt) {
+      const day = dayOfMonth(p.createdAt, timeZone);
+      if (day >= fees.freeStart && day <= fees.freeEnd) continue;
+    }
+    count++;
+  }
+  return count;
+}
+
+// Misma fórmula que el cliente: total = (subtotal + fijo) / (1 - porcentaje)
+function withProcessing(subtotal: number, fees: FeeRates) {
+  const total = parseFloat(((subtotal + fees.feeFixed) / (1 - fees.feePct)).toFixed(2));
+  const processingFee = parseFloat((total - subtotal).toFixed(2));
+  return { total, processingFee };
+}
+
+// ============================================================
+// AÉREO
+// ============================================================
 
 export function calcAirPrice(input: AirPriceInput): AirPriceOutcome {
   const r = readers(input.tenantRates);
@@ -105,17 +157,11 @@ export function calcAirPrice(input: AirPriceInput): AirPriceOutcome {
     vipRate = r.need('vip_wholesale_rate_air', cc);
     if (vipRate > 0) vipMinWeight = r.need('vip_wholesale_min_weight', cc);
   }
-
-  const handlingRate = exempt ? 0 : isVip ? r.need('handling_vip') : r.need('handling_standard');
-  const freeStart = isVip && !exempt ? r.need('vip_free_days_start') : 0;
-  const freeEnd = isVip && !exempt ? r.need('vip_free_days_end') : 0;
-
-  const feePct = isVip ? r.need('processing_fee_vip_pct') : r.need('processing_fee_pct');
-  const feeFixed = isVip ? 0 : r.need('stripe_fixed_fee');
+  const fees = readFeeRates(r, isVip, exempt);
 
   if (r.missing.length > 0) return { ok: false, missing: r.missing, result: null };
   if (airPerLb <= 0) return { ok: false, missing: [`air_per_lb__${cc}`], result: null };
-  if (!(feePct >= 0 && feePct < 1) || !(dimFactor > 0)) {
+  if (!(fees.feePct >= 0 && fees.feePct < 1) || !(dimFactor > 0)) {
     return { ok: false, missing: ['processing_fee_pct / dim_factor (valor inválido)'], result: null };
   }
 
@@ -151,22 +197,12 @@ export function calcAirPrice(input: AirPriceInput): AirPriceOutcome {
     if (inRange) priceAir = parseFloat((priceAir * (1 + pssPct)).toFixed(2));
   }
 
-  // --- Cargo por paquete (sin documentos; VIP no paga los recibidos en la ventana de días gratis) ---
-  let chargeablePackages = 0;
-  for (const p of (input.packages || []).filter((x) => !x.isDocument)) {
-    if (isVip && !exempt) {
-      const day = dayOfMonth(p.createdAt, input.timeZone);
-      if (day >= freeStart && day <= freeEnd) continue;
-    }
-    chargeablePackages++;
-  }
-  const consolidationFee = parseFloat((chargeablePackages * handlingRate).toFixed(2));
+  // --- Cargo por paquete y procesamiento ---
+  const chargeablePackages = countChargeablePackages(input.packages, isVip, exempt, fees, input.timeZone);
+  const consolidationFee = parseFloat((chargeablePackages * fees.handlingRate).toFixed(2));
   const airFreight = parseFloat(priceAir.toFixed(2));
   const subtotal = parseFloat((airFreight + consolidationFee).toFixed(2));
-
-  // --- Procesamiento: misma fórmula que el cliente ---
-  const total = parseFloat(((subtotal + feeFixed) / (1 - feePct)).toFixed(2));
-  const processingFee = parseFloat((total - subtotal).toFixed(2));
+  const { total, processingFee } = withProcessing(subtotal, fees);
 
   return {
     ok: true,
@@ -177,7 +213,7 @@ export function calcAirPrice(input: AirPriceInput): AirPriceOutcome {
       airFreight,
       vipWholesaleApplied,
       chargeablePackages,
-      handlingRate,
+      handlingRate: fees.handlingRate,
       consolidationFee,
       subtotal,
       processingFee,
@@ -190,7 +226,7 @@ export function calcAirPrice(input: AirPriceInput): AirPriceOutcome {
 // ============================================================
 // MARÍTIMO. Mismas reglas del cotizador del cliente (/api/rates):
 // pies cúbicos de TODAS las tarimas, escalones, y por pie cúbico pasando del último.
-// Sin cargo por paquete y sin PSS.
+// Cobra cargo por paquete y procesamiento igual que el aéreo. Sin PSS.
 // ============================================================
 
 const CUBIC_INCHES_PER_CUBIC_FOOT = 12 * 12 * 12; // conversión de unidades, no es una tarifa
@@ -208,7 +244,10 @@ export interface OceanPriceInput {
   pieces: PricingPiece[]; // cada tarima con peso y medidas
   countryCode: string;
   tenantRates: TenantRates;
+  packages?: PricingPackage[];
   isVip?: boolean;
+  noConsolidationFee?: boolean;
+  timeZone?: string;
   containerFee?: number; // ya calculado desde las tarifas de contenedor
 }
 
@@ -218,7 +257,12 @@ export interface OceanPriceResult {
   fleteBase: number;
   vipWholesaleApplied: boolean;
   containerFee: number;
+  chargeablePackages: number;
+  handlingRate: number;
+  consolidationFee: number;
   subtotal: number;
+  processingFee: number;
+  total: number;
   countryCode: string;
 }
 
@@ -232,6 +276,7 @@ export function calcOceanPrice(input: OceanPriceInput): OceanPriceOutcome {
   const r = readers(input.tenantRates);
   const cc = (input.countryCode || '').toUpperCase();
   const isVip = !!input.isVip;
+  const exempt = !!input.noConsolidationFee;
 
   const perCuft = r.need('ocean_per_cuft', cc);
   const dimFactor = r.need('dim_factor');
@@ -241,10 +286,14 @@ export function calcOceanPrice(input: OceanPriceInput): OceanPriceOutcome {
     vipRate = r.need('vip_wholesale_rate_ocean', cc);
     if (vipRate > 0) vipMinWeight = r.need('vip_wholesale_min_weight', cc);
   }
+  const fees = readFeeRates(r, isVip, exempt);
 
   if (r.missing.length > 0) return { ok: false, missing: r.missing, result: null };
   if (!(perCuft > 0)) return { ok: false, missing: [`ocean_per_cuft__${cc}`], result: null };
   if (!(dimFactor > 0)) return { ok: false, missing: ['dim_factor (valor inválido)'], result: null };
+  if (!(fees.feePct >= 0 && fees.feePct < 1)) {
+    return { ok: false, missing: ['processing_fee_pct (valor inválido)'], result: null };
+  }
 
   let totalCuft = 0;
   let totalReal = 0;
@@ -277,7 +326,10 @@ export function calcOceanPrice(input: OceanPriceInput): OceanPriceOutcome {
   if (vipWholesaleApplied) fleteBase = parseFloat((safeCuft * vipRate).toFixed(2));
 
   const containerFee = Math.max(0, Number(input.containerFee) || 0);
-  const subtotal = parseFloat((fleteBase + containerFee).toFixed(2));
+  const chargeablePackages = countChargeablePackages(input.packages || [], isVip, exempt, fees, input.timeZone);
+  const consolidationFee = parseFloat((chargeablePackages * fees.handlingRate).toFixed(2));
+  const subtotal = parseFloat((fleteBase + containerFee + consolidationFee).toFixed(2));
+  const { total, processingFee } = withProcessing(subtotal, fees);
 
   return {
     ok: true,
@@ -288,7 +340,12 @@ export function calcOceanPrice(input: OceanPriceInput): OceanPriceOutcome {
       fleteBase,
       vipWholesaleApplied,
       containerFee,
+      chargeablePackages,
+      handlingRate: fees.handlingRate,
+      consolidationFee,
       subtotal,
+      processingFee,
+      total,
       countryCode: cc,
     },
   };

@@ -21,7 +21,8 @@ const isDocumentPackage = (p: any) =>
   p.description === 'Documento Físico (Enviado desde Buzón)';
 
 // Corrige los DATOS de una consolidación aérea o marítima pendiente de pago y vuelve a calcular
-// el monto de referencia (subtotalAmount) con lib/consolidation-pricing.ts, todo desde tenant_rates.
+// el monto de referencia (subtotalAmount y processingFee) con lib/consolidation-pricing.ts,
+// todo desde tenant_rates.
 export async function POST(req: Request) {
   try {
     const { auth } = await import('@/auth');
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { consolidationId, pieces, declaredValue, extraCharges, containerQuantities, containerType } = body;
+    const { consolidationId, pieces, declaredValue, extraCharges, containerQuantities, containerType, destinationCountryCode } = body;
 
     if (!consolidationId || !Array.isArray(pieces) || pieces.length === 0) {
       return NextResponse.json({ message: 'Faltan datos: consolidationId y al menos una caja.' }, { status: 400 });
@@ -61,6 +62,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Solo se pueden editar consolidaciones aéreas y marítimas.' }, { status: 400 });
     }
     const isOcean = shipment.serviceType === 'OCEAN_CONSOLIDATION';
+
+    // --- País de destino: el que elige el admin, o el que ya tenía guardado ---
+    const countryCode = String(destinationCountryCode || shipment.destinationCountryCode || '').toUpperCase();
+    if (!/^[A-Z]{2,3}$/.test(countryCode)) {
+      return NextResponse.json({ message: 'Falta el país de destino.' }, { status: 400 });
+    }
 
     // --- Tarifas desde la base ---
     const { getTenantId } = await import('@/lib/tenant-cache');
@@ -122,29 +129,48 @@ export async function POST(req: Request) {
 
     // --- Precio de referencia con el archivo de precios (mismas reglas que el cliente) ---
     const { calcAirPrice, calcOceanPrice } = await import('@/lib/consolidation-pricing');
-    const countryCode = (shipment.destinationCountryCode || '').toUpperCase();
     const isVip = shipment.user?.planType === 'VIP_WHOLESALE';
+    const noConsolidationFee = !!shipment.user?.noConsolidationFee;
+    const pricingPackages = (shipment.packages || []).map((p: any) => ({
+      createdAt: p.createdAt,
+      isDocument: isDocumentPackage(p),
+    }));
 
     let subtotalAmount = 0;
     let processingFee = 0;
     let snapshot: any = {};
 
     if (isOcean) {
-      const o = calcOceanPrice({ pieces: parsed, countryCode, tenantRates: rates, isVip, containerFee });
+      const o = calcOceanPrice({
+        pieces: parsed,
+        packages: pricingPackages,
+        countryCode,
+        tenantRates: rates,
+        isVip,
+        noConsolidationFee,
+        timeZone,
+        containerFee,
+      });
       if (!o.ok) {
         return NextResponse.json({ message: `Faltan tarifas en la base: ${o.missing.join(', ')}` }, { status: 500 });
       }
       subtotalAmount = o.result.subtotal;
-      processingFee = 0;
-      snapshot = { fleteBase: o.result.fleteBase, totalCuft: parseFloat(o.result.totalCuft.toFixed(2)) };
+      processingFee = o.result.processingFee;
+      snapshot = {
+        fleteBase: o.result.fleteBase,
+        totalCuft: parseFloat(o.result.totalCuft.toFixed(2)),
+        consolidationFee: o.result.consolidationFee,
+        stripeFee: o.result.processingFee,
+        countryCode: o.result.countryCode,
+      };
     } else {
       const a = calcAirPrice({
         pieces: parsed,
-        packages: (shipment.packages || []).map((p: any) => ({ createdAt: p.createdAt, isDocument: isDocumentPackage(p) })),
+        packages: pricingPackages,
         countryCode,
         tenantRates: rates,
         isVip,
-        noConsolidationFee: !!shipment.user?.noConsolidationFee,
+        noConsolidationFee,
         timeZone,
       });
       if (!a.ok) {
@@ -164,6 +190,7 @@ export async function POST(req: Request) {
     // --- Cargos especiales, contenedor y registro de la edición dentro de extraCharges ---
     const prev: any = shipment.extraCharges || {};
     const previousState = {
+      destinationCountryCode: shipment.destinationCountryCode,
       weightLbs: shipment.weightLbs,
       declaredValue: shipment.declaredValue,
       auraDetails: shipment.auraDetails,
@@ -203,6 +230,7 @@ export async function POST(req: Request) {
       where: { id: consolidationId, status: 'PENDIENTE_PAGO', paidAt: null },
       data: {
         weightLbs: totalWeight,
+        destinationCountryCode: countryCode,
         lengthIn: parsed[0].length,
         widthIn: parsed[0].width,
         heightIn: parsed[0].height,
