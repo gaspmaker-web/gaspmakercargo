@@ -382,7 +382,8 @@ export default function PackageDetailClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amountNet: total, 
+                    // Monto ANTES de la billetera: el servidor es quien la resta
+          amountNet: Number((total + (useWallet ? appliedWalletAmount : 0)).toFixed(2)),
           paymentMethodId: selectedCardId,
           serviceType: "SINGLE_SHIPMENT",
           description: `Envío ${pkg.gmcTrackingNumber} via ${selectedRate.carrier}`,

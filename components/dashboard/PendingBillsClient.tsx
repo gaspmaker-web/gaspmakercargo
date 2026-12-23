@@ -636,7 +636,8 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
           });
 
     const payloadToSend = {
-    amountNet: totals.total,
+    // Monto ANTES de la billetera: el servidor es quien la resta
+    amountNet: Number((totals.total + (useWallet ? totals.appliedWallet : 0)).toFixed(2)),
     paymentMethodId: selectedCardId,
     serviceType: 'BILL_PAYMENT',
     packageServiceType: packageServiceType, 
