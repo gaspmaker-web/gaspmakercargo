@@ -159,6 +159,10 @@ model ConsolidatedShipment {
   lng                    Float?
   chargeConsolidationFee Boolean   @default(false)
   paidAt                 DateTime?
+  paymentBreakdown       Json?
+  amountCharged          Float?
+  walletUsed             Float?
+  promoDiscount          Float?
   tenant                 Tenant?   @relation(fields: [tenant_id], references: [id])
   user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   packages               Package[]
@@ -310,7 +314,7 @@ model MailboxTransaction {
   amount          Float
   description     String
   status          String   @default("COMPLETED")
-  stripePaymentId String? @unique
+  stripePaymentId String?  @unique
   userId          String
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

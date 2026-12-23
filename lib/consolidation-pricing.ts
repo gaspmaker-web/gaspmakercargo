@@ -53,7 +53,7 @@ export interface AirPriceOutcome {
   result: AirPriceResult | null;
 }
 
-function readers(tenantRates: TenantRates) {
+export function readers(tenantRates: TenantRates) {
   const missing: string[] = [];
   const keyOf = (concept: string, cc?: string) => (cc ? `${concept}__${cc}` : concept);
   const has = (concept: string, cc?: string) => {

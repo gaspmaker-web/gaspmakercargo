@@ -65,7 +65,7 @@ easypostShipmentId,
 
     const user = await prisma.user.findUnique({ 
         where: { id: userId },
-        select: { id: true, name: true, stripeCustomerId: true, walletBalance: true, referredBy: true, referralRewardPaid: true, email: true, countryCode: true }
+               select: { id: true, name: true, stripeCustomerId: true, walletBalance: true, referredBy: true, referralRewardPaid: true, email: true, countryCode: true, planType: true }
     });
 
     if (!user || !user.stripeCustomerId) {
@@ -194,25 +194,30 @@ serverSubtotal = tenantIdLocal ? (await getTenantRateLocal(tenantIdLocal, rateKe
         totalToCharge = totalToCharge - appliedWallet;
         console.log(`💰 Aplicando descuento de billetera: -$${appliedWallet.toFixed(2)}`);
     }
-
    const { getTenantId } = await import('@/lib/tenant-cache');
 const { getTenantRate } = await import('@/lib/tenant-rates');
 const tenantSlug = process.env.TENANT_SLUG || 'gaspmaker';
 const tenantId = await getTenantId(tenantSlug);
-const STRIPE_PERCENTAGE = tenantId 
-  ? (await getTenantRate(tenantId, 'processing_fee_pct')) ?? 0.044
-  : 0.044;
-const STRIPE_FIXED_FEE = 0.30;
 
-    const impliedSubtotal = (totalToCharge * (1 - STRIPE_PERCENTAGE)) - STRIPE_FIXED_FEE;
-    const feeAmount = totalToCharge - impliedSubtotal;
+    // Tarifas y plan desde la base: sin valores escritos a mano
+    const { getTenantRates: loadChargeRates } = await import('@/lib/tenant-rates');
+    const { splitCardCharge, allocateProportionally, buildPaymentBreakdown } = await import('@/lib/payment-breakdown');
+    const chargeRates: any = tenantId ? await loadChargeRates(tenantId) : {};
+    const payerIsVip = user.planType === 'VIP_WHOLESALE';
+    const cardSplit = splitCardCharge({ cardChargeUsd: totalToCharge, isVip: payerIsVip, tenantRates: chargeRates });
+    if (!cardSplit.ok) {
+        // Se detiene ANTES de cobrar en Stripe
+        return NextResponse.json({ message: `Faltan tarifas en la base: ${cardSplit.missing.join(', ')}` }, { status: 500 });
+    }
+    const feeAmount = cardSplit.result!.processingFee;
+    const impliedSubtotal = cardSplit.result!.subtotalPaid;
     let amountInCents = Math.round(totalToCharge * 100);
     let chargeCurrency = 'usd';
 
    // =========================================================================
     // 🔥 NUEVO: BYPASS DE DIVISAS PARA TRINIDAD Y TOBAGO (NIVEL ENTERPRISE)
     // =========================================================================
-    const GMC_TTD_EXCHANGE_RATE = 7.30; 
+    let exchangeRateUsed: number | null = null;
     
     const stripePaymentMethod = await stripe.paymentMethods.retrieve(savedCard.stripePaymentMethodId);
     const isCardFromTrinidad = stripePaymentMethod.card?.country?.toUpperCase() === 'TT';
@@ -220,7 +225,14 @@ const STRIPE_FIXED_FEE = 0.30;
     if (isCardFromTrinidad) {
         console.log(`🇹🇹 Tarjeta de Trinidad detectada (BIN: ${stripePaymentMethod.card?.country}). Aplicando moneda local para evitar bloqueo.`);
         
-        const totalInTTD = totalToCharge * GMC_TTD_EXCHANGE_RATE;
+        // El tipo de cambio sale de la base (ttd_exchange_rate)
+        const ttdRate = Number(chargeRates['ttd_exchange_rate']);
+        if (!(ttdRate > 0)) {
+            return NextResponse.json({ message: 'Falta la tarifa ttd_exchange_rate en la base.' }, { status: 500 });
+        }
+        exchangeRateUsed = ttdRate;
+
+        const totalInTTD = totalToCharge * ttdRate;
         amountInCents = Math.round(totalInTTD * 100); 
         chargeCurrency = 'ttd';
         console.log(`✅ Bypass Activado: Cobrando ${totalInTTD.toFixed(2)} TTD en lugar de ${totalToCharge.toFixed(2)} USD.`);
@@ -434,12 +446,19 @@ const STRIPE_FIXED_FEE = 0.30;
 
     if (billDetails && Array.isArray(billDetails) && billDetails.length > 0) {
         
-        const count = billDetails.length;
-        const cleanTotal = Number((totalToCharge / count).toFixed(2));
-        const cleanSubtotal = Number((impliedSubtotal / count).toFixed(2));
-        const cleanFee = Number((feeAmount / count).toFixed(2));
+              // Reparto proporcional al monto de cada factura (antes era en partes iguales)
+        const weights = billDetails.map((d: any) => Number(d.amount) || 0);
+        const weightSum = weights.reduce((a: number, b: number) => a + b, 0);
+        const cardShares = allocateProportionally(totalToCharge, weights);
+        const subtotalShares = allocateProportionally(impliedSubtotal, weights);
+        const feeShares = allocateProportionally(feeAmount, weights);
+        const walletShares = allocateProportionally(appliedWallet, weights);
+        const promoShares = allocateProportionally(claimedDiscount, weights);
 
-        await Promise.all(billDetails.map(async (detail: any) => {
+        await Promise.all(billDetails.map(async (detail: any, idx: number) => {
+            const cleanTotal = cardShares[idx];
+            const cleanSubtotal = subtotalShares[idx];
+            const cleanFee = feeShares[idx];
             const currentTargetId = detail.id || detail.shipmentId || detail.billId;
 
             if (!currentTargetId) return;
@@ -470,6 +489,25 @@ const STRIPE_FIXED_FEE = 0.30;
                     subtotalAmount: cleanSubtotal,
                     processingFee: cleanFee,
                     totalAmount: cleanTotal,
+                    amountCharged: cleanTotal,
+                    walletUsed: walletShares[idx],
+                    promoDiscount: promoShares[idx],
+                    paymentBreakdown: buildPaymentBreakdown({
+                        paymentIntentId: paymentIntent.id,
+                        currency: chargeCurrency,
+                        amountInCents,
+                        exchangeRate: exchangeRateUsed,
+                        isVip: payerIsVip,
+                        received: { amountNet: Number(amountNet), discountApplied: claimedDiscount, walletRequested: requestedWalletDiscount },
+                        charged: { cardUsd: cleanTotal, walletUsd: walletShares[idx], promoUsd: promoShares[idx], processingFee: cleanFee, subtotalPaid: cleanSubtotal },
+                        tenantRates: chargeRates,
+                        bill: {
+                            id: currentTargetId,
+                            clientAmount: weights[idx],
+                            share: weightSum > 0 ? Number((weights[idx] / weightSum).toFixed(6)) : 1 / billDetails.length,
+                            billCount: billDetails.length,
+                        },
+                    }) as any,
                     easypostRateId: easypostRateId || undefined,
                     easypostShipmentId: easypostShipmentId || undefined,
                     updatedAt: new Date()
@@ -532,19 +570,41 @@ const STRIPE_FIXED_FEE = 0.30;
      if (billIds && !billDetails) {
         const billsArr = Array.isArray(billIds) ? billIds : billIds.split(',');
         
-        for (const bId of billsArr) {
-            const pkgCount = await prisma.package.count({ where: { consolidatedShipmentId: bId } });
-            const shipment = await prisma.consolidatedShipment.findUnique({ where: { id: bId } });
-            const isDoc = pkgCount === 1 && (shipment?.weightLbs || 0) <= 0.5;
+        // Sin montos por factura: reparto en partes iguales, pero con todos los datos del cobro
+        const eqWeights = billsArr.map(() => 1);
+        const cardSh = allocateProportionally(totalToCharge, eqWeights);
+        const subSh = allocateProportionally(impliedSubtotal, eqWeights);
+        const feeSh = allocateProportionally(feeAmount, eqWeights);
+        const walletSh = allocateProportionally(appliedWallet, eqWeights);
+        const promoSh = allocateProportionally(claimedDiscount, eqWeights);
 
-await prisma.$executeRaw`
-                UPDATE "ConsolidatedShipment"
-                SET status = 'PAGADO',
-                    "paymentId" = ${paymentIntent.id},
-                    "totalAmount" = ${Number((totalToCharge / billsArr.length).toFixed(2))},
-                    "updatedAt" = NOW()
-                WHERE id = ${bId}
-            `;
+        for (const bId of billsArr) {
+            const i = billsArr.indexOf(bId);
+            await prisma.consolidatedShipment.update({
+                where: { id: bId },
+                data: {
+                    status: 'PAGADO',
+                    paidAt: new Date(),
+                    paymentId: paymentIntent.id,
+                    subtotalAmount: subSh[i],
+                    processingFee: feeSh[i],
+                    totalAmount: cardSh[i],
+                    amountCharged: cardSh[i],
+                    walletUsed: walletSh[i],
+                    promoDiscount: promoSh[i],
+                    paymentBreakdown: buildPaymentBreakdown({
+                        paymentIntentId: paymentIntent.id,
+                        currency: chargeCurrency,
+                        amountInCents,
+                        exchangeRate: exchangeRateUsed,
+                        isVip: payerIsVip,
+                        received: { amountNet: Number(amountNet), discountApplied: claimedDiscount, walletRequested: requestedWalletDiscount },
+                        charged: { cardUsd: cardSh[i], walletUsd: walletSh[i], promoUsd: promoSh[i], processingFee: feeSh[i], subtotalPaid: subSh[i] },
+                        tenantRates: chargeRates,
+                        bill: { id: bId, clientAmount: null, share: 1 / billsArr.length, billCount: billsArr.length },
+                    }) as any,
+                },
+            });
         }
     }
 
