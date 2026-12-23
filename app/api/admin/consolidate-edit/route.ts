@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { consolidationId, pieces, declaredValue, extraCharges, containerQuantities, containerType, destinationCountryCode } = body;
+    const { consolidationId, pieces, declaredValue, extraCharges, containerQuantities, containerType } = body;
 
     if (!consolidationId || !Array.isArray(pieces) || pieces.length === 0) {
       return NextResponse.json({ message: 'Faltan datos: consolidationId y al menos una caja.' }, { status: 400 });
@@ -47,7 +47,13 @@ export async function POST(req: Request) {
         destinationCountryCode: true, tenant_id: true,
         weightLbs: true, declaredValue: true, auraDetails: true, extraCharges: true,
         subtotalAmount: true, processingFee: true,
-        user: { select: { planType: true, noConsolidationFee: true } },
+             user: {
+          select: {
+            planType: true,
+            noConsolidationFee: true,
+            addresses: { where: { isDefault: true }, take: 1, select: { country: true, countryCode: true } },
+          },
+        },
         packages: true,
       },
     });
@@ -63,11 +69,6 @@ export async function POST(req: Request) {
     }
     const isOcean = shipment.serviceType === 'OCEAN_CONSOLIDATION';
 
-    // --- País de destino: el que elige el admin, o el que ya tenía guardado ---
-    const countryCode = String(destinationCountryCode || shipment.destinationCountryCode || '').toUpperCase();
-    if (!/^[A-Z]{2,3}$/.test(countryCode)) {
-      return NextResponse.json({ message: 'Falta el país de destino.' }, { status: 400 });
-    }
 
     // --- Tarifas desde la base ---
     const { getTenantId } = await import('@/lib/tenant-cache');
@@ -78,6 +79,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'No se pudo determinar el tenant de esta consolidación.' }, { status: 500 });
     }
     const rates: any = await getTenantRates(tenantId);
+
+        // --- País de destino, todo desde la base: primero el guardado en la consolidación,
+    // luego el de la dirección predeterminada del cliente. Se usa el primero con tarifa para este servicio.
+    const rateConcept = isOcean ? 'ocean_per_cuft' : 'air_per_lb';
+    const addr = shipment.user?.addresses?.[0];
+    const candidates = [shipment.destinationCountryCode, addr?.countryCode, addr?.country]
+      .map((c: any) => String(c || '').toUpperCase())
+      .filter((c: string) => /^[A-Z]{2,3}$/.test(c));
+    const countryCode = candidates.find((c: string) => Number(rates[`${rateConcept}__${c}`]) > 0) || '';
+    if (!countryCode) {
+      return NextResponse.json(
+        { message: `No hay tarifa para el destino de este cliente (${candidates.join(', ') || 'sin dirección'}). Revisa su dirección o las tarifas.` },
+        { status: 400 }
+      );
+    }
 
     const dimFactor = Number(rates['dim_factor']);
     if (!(dimFactor > 0)) {

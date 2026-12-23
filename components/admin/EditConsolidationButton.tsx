@@ -34,8 +34,6 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [rates, setRates] = useState<Record<string, number>>({});
-  const [countries, setCountries] = useState<string[]>([]);
-  const [country, setCountry] = useState('');
   const [declaredValue, setDeclaredValue] = useState('');
   const [pieces, setPieces] = useState<Piece[]>([{ ...EMPTY_PIECE }]);
   const [flags, setFlags] = useState<Record<string, boolean>>({});
@@ -44,21 +42,18 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
   const isOcean = shipment.serviceType === 'OCEAN_CONSOLIDATION';
   const pieceLabel = isOcean ? 'Pallet' : 'Box';
 
-  // Tarifas generales y lista de países con tarifa (aérea o marítima), todo desde la base
-  const loadRates = async (): Promise<{ map: Record<string, number>; list: string[] }> => {
+  // Tarifas generales (sin país), todo desde la base
+  const loadRates = async (): Promise<Record<string, number>> => {
     const res = await fetch('/api/admin/rates');
     const data = await res.json();
     const map: Record<string, number> = {};
-    const list: string[] = [];
-    const countryConcept = isOcean ? 'ocean_per_cuft' : 'air_per_lb';
     (data.rates || []).forEach((r: any) => {
       if (!r.countryCode) map[r.concept] = Number(r.value);
-      else if (r.concept === countryConcept && Number(r.value) > 0) list.push(String(r.countryCode).toUpperCase());
     });
-    return { map, list: Array.from(new Set(list)).sort() };
+    return map;
   };
 
-  const prefill = (r: Record<string, number>, list: string[]) => {
+  const prefill = (r: Record<string, number>) => {
     const ec = shipment.extraCharges || {};
     const details = Array.isArray(shipment.auraDetails) ? shipment.auraDetails : [];
     const source =
@@ -75,9 +70,6 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
     );
     setDeclaredValue(shipment.declaredValue ? String(shipment.declaredValue) : '');
     setFlags(SPECIAL_CHARGES.reduce((acc: any, c) => ({ ...acc, [c.key]: !!ec[c.key] }), {}));
-
-    const current = String(shipment.destinationCountryCode || '').toUpperCase();
-    setCountry(list.includes(current) ? current : '');
 
     const q: Record<string, number> = {};
     if (ec.containerQuantities && typeof ec.containerQuantities === 'object') {
@@ -105,10 +97,9 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
     setError('');
     setLoading(true);
     try {
-      const { map, list } = await loadRates();
+      const map = await loadRates();
       setRates(map);
-      setCountries(list);
-      prefill(map, list);
+      prefill(map);
     } catch {
       setError('Could not load rates. Close and try again.');
     } finally {
@@ -125,10 +116,6 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
 
   const save = async () => {
     setError('');
-    if (!country) {
-      setError('Choose the destination country.');
-      return;
-    }
     if (pieces.some((p) => !(parseFloat(p.weight) > 0))) {
       setError(`Every ${pieceLabel.toLowerCase()} needs a weight greater than 0.`);
       return;
@@ -145,7 +132,6 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           consolidationId: shipment.id,
-          destinationCountryCode: country,
           pieces,
           declaredValue,
           extraCharges: flags,
@@ -201,26 +187,6 @@ export default function EditConsolidationButton({ shipment }: { shipment: any })
               </div>
             ) : (
               <>
-                <label className="block text-xs font-bold text-gray-600 uppercase mb-1">Destination country</label>
-                <select
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg p-3 font-bold text-gray-800 mb-1 outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                >
-                  <option value="">Select a country…</option>
-                  {countries.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                {!country && shipment.destinationCountryCode && (
-                  <p className="text-[11px] text-amber-700 mb-3">
-                    Saved destination “{shipment.destinationCountryCode}” has no {isOcean ? 'ocean' : 'air'} rate. Choose the real one.
-                  </p>
-                )}
-                <div className="mb-3" />
-
                 <label className="block text-xs font-bold text-blue-600 uppercase mb-1">Total declared value ($)</label>
                 <input
                   type="number"
