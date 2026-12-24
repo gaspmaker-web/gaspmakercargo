@@ -74,3 +74,48 @@ Para corregir peso, medidas, contenedor y recargos sin tocar Supabase.
 - Se editan consolidaciones AÉREAS y MARÍTIMAS en PENDIENTE_PAGO sin pagar. LOCAL_DELIVERY y PICKUP/STORE_PICKUP quedan fuera: el local se cotiza por peso, distancia y radio (`local_base_*`, `distanceMiles`) y es otro servicio. La página "solicitar pickup" usa `PickupRequest`, otra tabla.
 - La ruta `admin/consolidate-edit` solo corrige datos y no guarda precios (`subtotalAmount` y `processingFee` quedan en 0). Registro de ediciones en `extraCharges.editLog`.
 - Hardcode pendiente: `/api/rates` tiene un objeto `DEFAULT_AURA_RATES` con respaldos escritos a mano para las tarifas locales.
+
+## Corrección buzón (2026-12-22)
+- Stripe confirma que las 2 suscripciones reales están activas y pagadas (Digital Basic $7.99; GMC Corporate VIP $29.99 = planType MONTHLY_2999). Nadie recibe beneficios sin pagar hoy.
+- MailboxSubscription.currentPeriodEnd guarda la fecha de la última factura, no el fin del periodo (hipótesis: el webhook usa invoice.period_end). Nada lo compara con hoy, pero no usarlo para decidir vigencia hasta corregirlo.
+- Pendiente: manejar customer.subscription.deleted e invoice.payment_failed en el webhook.
+
+## Estado 2026-12-22 (noche)
+- Botón Editar de consolidaciones aéreas y marítimas pendientes: HECHO y probado en producción (commits ac16a3a, e5aff9a). El país de destino sale de la base: primero el guardado en la consolidación si tiene tarifa, luego la dirección predeterminada del cliente (Address.country; countryCode está vacío en las 30 direcciones).
+- El marítimo cobra cargo por paquete y procesamiento igual que el aéreo (lib/consolidation-pricing.ts). Caso de referencia: pallet 40x48x78 a BB = flete 944.67, subtotal 945.87, procesamiento 43.85, total 989.72.
+
+## Hallazgos pendientes (2026-12-22)
+- app/api/shipments/create/route.ts guarda user.countryCode (país del perfil) o 'INTL' como destino, no el de la dirección elegida. Por eso hay consolidaciones con US/INTL. La app (confirm-mobile) sí usa la dirección. Antes de cambiarlo, revisar quién lee destinationCountryCode.
+- Datos guardados al pagar no confiables: Shannon (630007) pagó 749.36 = flete VIP 660.80 + PSS 49.56 + contenedor 30 + 18 paquetes x 0.50 = 9.00, sin procesamiento (el paquete del 25-nov fue gratis por la ventana VIP 22-28). Pero la base guarda subtotal 716.09 y procesamiento 33.27 (falsos). Otras pagadas tienen montos sin explicar o sin desglose. Plan: guardar paymentBreakdown (JSON) y montos cobrados al pagar; las antiguas quedan sin desglose salvo Shannon.
+- Regla de negocio por confirmar: Premium Cargo = consolidación de paquetes gratis (cargo por paquete en 0). Solo hay 1 Premium (cuenta de pruebas). Si se programa, el nombre del plan va en tenant_rates, no en el código.
+- Script scripts/check-consolidation-pricing.ts tiene tarifas de prueba escritas a mano: decidir si se borra o se cambia para leer la base.
+
+## Desglose real de pagos (2026-12-23)
+
+### Qué se hizo
+- Cuatro columnas nuevas en ConsolidatedShipment (opcionales): paymentBreakdown (jsonb), amountCharged, walletUsed, promoDiscount. Creadas en desarrollo y en producción con ALTER TABLE.
+- Nueva librería lib/payment-breakdown.ts (pura): splitCardCharge, allocateProportionally, buildPaymentBreakdown.
+- /api/payments/charge: la comisión de procesamiento sale de tenant_rates (processing_fee_pct, processing_fee_vip_pct, stripe_fixed_fee, ttd_exchange_rate). Si falta una tarifa, devuelve error ANTES de cobrar a Stripe. VIP no paga comisión ni tarifa fija. Con varias facturas, el cobro se reparte proporcional al monto de cada una (antes en partes iguales). Se guarda el desglose con las tarifas usadas.
+- Corrección: la billetera se descontaba dos veces (PendingBillsClient y PackageDetailClient mandaban el monto ya sin billetera). Ahora mandan el monto ANTES de billetera (amountNet) y el servidor aplica la billetera. El contrato del servidor no cambió (compatible con la app 1.2.2).
+- Commits: 2055cc2 (desglose y tarifas) y fcb3ce1 (billetera). Ya en producción.
+
+### Verificación en producción
+- Primer pago real: GMC-SHIP-306028 (Kobe, VIP, marítimo): 1500.58 = flete 1500.08 (2 tarimas, 137.622 pies cúbicos x 10.90) + 0.50 (1 paquete llegado el 2026-12-01, fuera de la ventana VIP gratis 22-28). Comisión 0. Coincide con Stripe (pi_3UpxxkJwbF2jSvCs12PSisTn).
+- Shannon Best, GMC-SHIP-630007: desglose real cargado a mano (660.80 flete + 49.56 PSS + 30 contenedor + 9.00 paquetes = 749.36, comisión 0). Fuente 'manual_backfill'.
+- Las consolidaciones pagadas antes de hoy quedan "sin desglose" (datos antiguos poco fiables).
+- Billetera: probada en desarrollo, aún no vista con un pago real en producción.
+
+### Pendiente (por prioridad)
+1. Fase 2: el servidor calcula la cotización completa al pagar con lib/consolidation-pricing y guarda el desglose por línea (flete, paquetes, contenedor, PSS). Hoy el servidor confía en el amountNet del navegador.
+2. Pantalla: la comisión se calcula antes de restar la billetera (muestra 86.42, se guarda 86.20). Falta la traducción PendingBills.walletApplied en en/es/fr/pt.
+3. /api/rates usa divisor 139; la tarifa dim_factor dice 166. Cambiarlo altera precios: requiere OK explícito.
+4. shipments/create (web) guarda destinationCountryCode = país del perfil o 'INTL' en vez de la dirección elegida. Antes revisar quién lee ese campo.
+5. consolidate-confirm no usa la librería compartida (ignora ventana PSS, VIP, exentos; SMS con monto incorrecto).
+6. Stripe cobra antes de escribir en la base: si falla la escritura, queda pagado sin registro.
+7. Webhook de Stripe sin manejo de cancelación ni pago fallido; semántica de currentPeriodEnd; regla Premium Cargo (consolidación gratis, no implementada).
+8. Hardcodes por pasar a tenant_rates/traducciones: 7.2% (StorageLockScreen, PayAndGoClient), 0.30/0.044 (dashboard-admin/compras/[id]), DEFAULT_AURA_RATES, fallbacks en lib/tenant-rates.ts, umbral de seguro $100, 166/2500 en ConsolidationCard, 0.60/120/180/275/40/3%/7.30 en PendingBillsClient, ids de tenant de respaldo, tenantSlug || 'gaspmaker'.
+9. Base de desarrollo no tiene processing_fee_vip_pct, dim_factor ni business_timezone. Filas duplicadas en tenant_rates (container_eh x4), sin índice único.
+10. .env.local línea 25 apunta Supabase de PRODUCCIÓN (subidas locales irían a producción).
+11. Decidir sobre scripts/check-*.ts (tienen tarifas de prueba escritas a mano): leer la base o borrarlos.
+12. Avisar a Shannon; reembolsar cobro de prueba $0.50; Aisha; regenerar cotización GMC-SHIP-778208 (desarrollo).
+13. Apple: esperar respuesta del Case ID 103048279198. Luego unir fix-pss-app + feature/promos-giftcards-app, subir versión sobre 1.2.2 (17).
