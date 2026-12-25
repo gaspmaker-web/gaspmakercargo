@@ -438,7 +438,27 @@
     "consolidation": "Consolidation",
     "individualShipment": "Envoi Individuel"
   },
+  "AdminZelle": {
+    "customer": "Client",
+    "service": "Service",
+    "boxes": "colis",
+    "subtotal": "Sous-total",
+    "wallet": "Solde appliqué",
+    "promo": "Code promo",
+    "expected": "Montant Zelle à vérifier",
+    "receivedLabel": "Montant reçu à la banque",
+    "mismatch": "Le montant ne correspond pas. Ne confirmez pas : contactez le client.",
+    "confirmPrompt": "Confirmer le paiement Zelle de ${amount} de {name} ?",
+    "confirmButton": "Confirmer le paiement Zelle",
+    "confirmed": "Paiement Zelle confirmé",
+    "errorAmountMismatch": "Le montant reçu ne correspond pas au montant à vérifier. Le paiement n’a pas été confirmé.",
+    "errorGeneric": "Impossible de confirmer le paiement. Réessayez.",
+    "connectionError": "Erreur de connexion"
+  },
   "PendingBills": {
+    "walletApplied": "Solde appliqué",
+    "zelleError": "Nous n’avons pas pu enregistrer votre paiement Zelle. Veuillez réessayer.",
+    "zelleAmountChanged": "Le montant a changé. Veuillez le vérifier et réessayer.",
     "title": "Factures en Attente",
     "subtitle": "Choisissez un transporteur et payez votre consolidation.",
     "backDashboard": "Retour au Tableau de Bord",

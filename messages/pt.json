@@ -438,7 +438,27 @@
     "consolidation": "Consolidação",
     "individualShipment": "Envio Individual"
   },
+  "AdminZelle": {
+    "customer": "Cliente",
+    "service": "Serviço",
+    "boxes": "caixas",
+    "subtotal": "Subtotal",
+    "wallet": "Saldo aplicado",
+    "promo": "Código promocional",
+    "expected": "Valor do Zelle a verificar",
+    "receivedLabel": "Valor recebido no banco",
+    "mismatch": "O valor não confere. Não confirme: entre em contato com o cliente.",
+    "confirmPrompt": "Confirmar o pagamento por Zelle de ${amount} de {name}?",
+    "confirmButton": "Confirmar pagamento por Zelle",
+    "confirmed": "Pagamento por Zelle confirmado",
+    "errorAmountMismatch": "O valor recebido não confere com o valor a verificar. O pagamento não foi confirmado.",
+    "errorGeneric": "Não foi possível confirmar o pagamento. Tente novamente.",
+    "connectionError": "Erro de conexão"
+  },
   "PendingBills": {
+    "walletApplied": "Saldo aplicado",
+    "zelleError": "Não foi possível registrar seu pagamento por Zelle. Tente novamente.",
+    "zelleAmountChanged": "O valor mudou. Revise e tente novamente.",
     "title": "Faturas Pendentes",
     "subtitle": "Escolha um courier e pague sua consolidação.",
     "backDashboard": "Voltar ao Dashboard",

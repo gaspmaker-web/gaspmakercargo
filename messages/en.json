@@ -438,7 +438,27 @@
     "consolidation": "Consolidation",
     "individualShipment": "Individual Shipment"
   },
+  "AdminZelle": {
+    "customer": "Customer",
+    "service": "Service",
+    "boxes": "boxes",
+    "subtotal": "Subtotal",
+    "wallet": "Wallet applied",
+    "promo": "Promo code",
+    "expected": "Zelle amount to verify",
+    "receivedLabel": "Amount received in the bank",
+    "mismatch": "The amount does not match. Do not confirm: contact the customer.",
+    "confirmPrompt": "Confirm the Zelle payment of ${amount} from {name}?",
+    "confirmButton": "Confirm Zelle payment",
+    "confirmed": "Zelle payment confirmed",
+    "errorAmountMismatch": "The amount received does not match the amount to verify. The payment was not confirmed.",
+    "errorGeneric": "Could not confirm the payment. Try again.",
+    "connectionError": "Connection error"
+  },
   "PendingBills": {
+    "walletApplied": "Wallet applied",
+    "zelleError": "We couldn’t register your Zelle payment. Please try again.",
+    "zelleAmountChanged": "The amount changed. Please review it and try again.",
     "title": "Pending Bills",
     "subtitle": "Choose a courier and pay for your consolidation.",
     "backDashboard": "Back to Dashboard",

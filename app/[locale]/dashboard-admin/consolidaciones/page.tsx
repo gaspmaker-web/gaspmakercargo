@@ -189,7 +189,19 @@ if (s === 'PENDIENTE_ZELLE') return false;
     <CashPaymentButton shipmentId={envio.id} shipmentNumber={envio.gmcShipmentNumber || ''} />
 )}
 {envio.status === 'PENDIENTE_ZELLE' && (
-    <BotonConfirmarZelle consolidationId={envio.id} userName={envio.user?.name || ''} />
+    <BotonConfirmarZelle
+      consolidationId={envio.id}
+      userName={envio.user?.name || ''}
+      userEmail={envio.user?.email || ''}
+      carrier={envio.selectedCourier}
+      service={envio.courierService}
+      weightLbs={envio.weightLbs}
+      packageCount={envio.packages?.length || 0}
+      expectedAmount={Number(envio.totalAmount || 0)}
+      walletUsed={Number(envio.walletUsed || 0)}
+      promoDiscount={Number(envio.promoDiscount || 0)}
+      promoCode={(envio.paymentBreakdown as any)?.pending?.promoCode || null}
+    />
 )}
 </div>
                                 </div>
@@ -295,9 +307,12 @@ if (s === 'PENDIENTE_ZELLE') return false;
                                             <span className={`font-bold uppercase ${
                                                 isLocalDelivery ? 'text-gray-800' : isOcean ? 'text-blue-700' : 'text-purple-700'
                                             }`}>
-                                                {envio.selectedCourier || 'Sin Courier'}
+                                                                                      {envio.selectedCourier || 'Sin Courier'}
                                             </span>
                                         </div>
+                                        {envio.courierService && (
+                                            <p className="text-sm text-gray-500 mt-1">{envio.courierService}</p>
+                                        )}
                                     </div>
                                     <div className="flex items-center gap-4 w-full md:w-auto justify-end">
                                         <div className="text-right mr-2">

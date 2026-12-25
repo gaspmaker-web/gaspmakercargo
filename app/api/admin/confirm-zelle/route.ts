@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export async function POST(req: Request) {
   try {
     const { auth } = await import("@/auth");
@@ -12,7 +14,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "No autorizado." }, { status: 401 });
     }
 
-    const { consolidationId } = await req.json();
+    const { consolidationId, amountReceived } = await req.json();
 
     const consolidation = await prisma.consolidatedShipment.findUnique({
       where: { id: consolidationId },
@@ -22,24 +24,99 @@ export async function POST(req: Request) {
     if (!consolidation) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (consolidation.status !== 'PENDIENTE_ZELLE') return NextResponse.json({ error: "Not a Zelle payment" }, { status: 400 });
 
-    // Confirmar pago
-    await prisma.consolidatedShipment.update({
-      where: { id: consolidationId },
-      data: { status: 'PAGADO', paidAt: new Date() }
+        // El admin debe escribir el monto que llegó al banco; si no coincide con lo declarado, no se confirma
+    const declared = round2(Number(consolidation.totalAmount || 0));
+    if (amountReceived === undefined || amountReceived === null || amountReceived === '') {
+      return NextResponse.json({ error: 'AMOUNT_REQUIRED' }, { status: 400 });
+    }
+    const received = round2(Number(amountReceived));
+    if (!(received > 0)) return NextResponse.json({ error: 'INVALID_AMOUNT' }, { status: 400 });
+    if (Math.abs(received - declared) > 0.01) {
+      return NextResponse.json({ error: 'AMOUNT_MISMATCH', declared, received }, { status: 409 });
+    }
+
+    // Billetera y código que se validaron al avisar el pago
+    const walletUsed = round2(Number(consolidation.walletUsed || 0));
+    const promoDiscount = round2(Number(consolidation.promoDiscount || 0));
+    const pending: any = (consolidation.paymentBreakdown as any)?.pending || {};
+
+    // Zelle no tiene comisión de procesamiento: subtotal = total = lo recibido
+    const paymentBreakdown = {
+      version: 1,
+      source: 'manual_zelle',
+      plan: consolidation.user?.planType === 'VIP_WHOLESALE' ? 'VIP' : 'STANDARD',
+      currency: 'usd',
+      received: { declaredAmount: declared, receivedAmount: received },
+      charged: {
+        cardUsd: 0,
+        zelleUsd: received,
+        walletUsd: walletUsed,
+        promoUsd: promoDiscount,
+        processingFee: 0,
+        subtotalPaid: received,
+      },
+      promo: pending.promoCode ? { id: pending.promoId || null, code: pending.promoCode } : null,
+      confirmedBy: session.user.id,
+      confirmedAt: new Date().toISOString(),
+    };
+
+    // Confirmar pago (una sola vez). walletUsed y promoDiscount se conservan.
+    const claim = await prisma.consolidatedShipment.updateMany({
+      where: { id: consolidationId, status: 'PENDIENTE_ZELLE' },
+      data: {
+        status: 'PAGADO',
+        paidAt: new Date(),
+        totalAmount: received,
+        subtotalAmount: received,
+        processingFee: 0,
+        amountCharged: received,
+        paymentBreakdown,
+      },
     });
+    if (claim.count === 0) return NextResponse.json({ success: true }); // ya estaba confirmado
+
+    // 💰🎟️ Cerrar billetera + historial y canje del código
+    const walletShortfall = walletUsed > 0 && Number(consolidation.user?.walletBalance || 0) < walletUsed;
+    const { settleDiscounts } = await import('@/lib/payment-discounts');
+    await settleDiscounts({
+      userId: consolidation.userId,
+      paymentIntentId: `zelle:${consolidationId}`,
+      metadata: {
+        walletUsed: String(walletUsed),
+        promoId: String(pending.promoId || ''),
+        promoDiscount: String(promoDiscount),
+      },
+      type: 'ZELLE_PAYMENT',
+      note: `Zelle payment ${consolidationId}`,
+    });
+
+    if (walletShortfall) {
+      const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
+      await Promise.all(admins.map(a =>
+        prisma.notification.create({
+          data: {
+            userId: a.id,
+            title: '⚠️ Wallet shortfall on Zelle payment',
+            message: `${consolidation.user?.email}: wallet no longer covers $${walletUsed.toFixed(2)} for ${consolidation.gmcShipmentNumber}. The payment was confirmed; the wallet was NOT deducted. Review it.`,
+            type: 'INFO',
+            href: '/dashboard-admin/consolidaciones',
+          },
+        })
+      ));
+    }
 
     // Notificar al cliente
     await prisma.notification.create({
       data: {
         userId: consolidation.userId,
         title: '✅ Zelle Payment Confirmed',
-        message: `Your Zelle payment of $${consolidation.totalAmount?.toFixed(2)} has been confirmed.`,
+        message: `Your Zelle payment of $${received.toFixed(2)} has been confirmed.`,
         type: 'INFO',
         href: '/dashboard-cliente/pagar-facturas'
       }
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, walletShortfall });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
