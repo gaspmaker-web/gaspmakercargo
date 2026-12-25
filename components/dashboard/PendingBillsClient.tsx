@@ -445,16 +445,20 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
               isPayingAura = true;
           }
       });
-     const feeBase = Math.max(0, taxableAmount - discount);
-     const fee = (isVip && !isPayingAura) ? getProcessingFee(feeBase, tenantRates.processing_fee_vip_pct ?? 0) : getProcessingFee(feeBase, tenantRates.processing_fee_pct);
-      
-      let finalTotal = Math.max(0, taxableAmount + fee - discount);
+      const subtotalAfterDiscount = Math.max(0, taxableAmount - discount);
+
+      // La billetera se aplica al subtotal. La comisión solo se cobra sobre lo que paga la tarjeta.
       let appliedWallet = 0;
       if (useWallet && walletBalance > 0) {
-          appliedWallet = Math.min(walletBalance, finalTotal - 0.50);
+          appliedWallet = Math.min(walletBalance, subtotalAfterDiscount - 0.50);
           if (appliedWallet < 0) appliedWallet = 0;
-          finalTotal = finalTotal - appliedWallet;
       }
+
+      const feeBase = Math.max(0, subtotalAfterDiscount - appliedWallet);
+      const fee = (isVip && !isPayingAura) ? getProcessingFee(feeBase, tenantRates.processing_fee_vip_pct ?? 0) : getProcessingFee(feeBase, tenantRates.processing_fee_pct);
+
+      const finalTotal = feeBase + fee;
+
       const allActiveSpecialCharges = Object.entries(specialChargesMap).map(([label, amount]) => ({ label, amount }));
       
            return { 
@@ -1433,16 +1437,31 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
       </div>
       <button
         onClick={async () => {
-          await fetch('/api/payments/zelle-pending', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-           body: JSON.stringify({
-  billIds: selectedBillIds,
-  amount: totals.total - totals.fee,
-  selectedCourier: selectedRateMap[selectedBillIds[0]]?.carrier || null,
-  courierService: selectedRateMap[selectedBillIds[0]]?.service || null,
-})
-          });
+          // El servidor calcula billetera y código; aquí solo mandamos el subtotal y lo que mostró la pantalla
+          const zelleSubtotal = Number((totals.total - totals.fee + discount + (useWallet ? totals.appliedWallet : 0)).toFixed(2));
+          const zelleExpected = Number((totals.total - totals.fee).toFixed(2));
+          try {
+            const res = await fetch('/api/payments/zelle-pending', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                billIds: selectedBillIds,
+                subtotal: zelleSubtotal,
+                expectedAmount: zelleExpected,
+                promoCode: discount > 0 && appliedPromo ? appliedPromo : undefined,
+                useWallet,
+                selectedCourier: selectedRateMap[selectedBillIds[0]]?.carrier || null,
+                courierService: selectedRateMap[selectedBillIds[0]]?.service || null,
+              }),
+            });
+            if (!res.ok) {
+              alert(res.status === 409 ? t('zelleAmountChanged') : t('zelleError'));
+              return;
+            }
+          } catch {
+            alert(t('zelleError'));
+            return;
+          }
           setShowZelleModal(false);
           alert('✅ ' + t('zelleSent'));
         }}

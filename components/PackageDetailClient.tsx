@@ -371,8 +371,8 @@ export default function PackageDetailClient({
     setIsPaying(true);
 
     const servicePrice = selectedRate.price;
-    const baseAmount = servicePrice + handlingFee + insuranceCost + totalSpecialCharges;
-        const fee = getProcessingFee ? getProcessingFee(Math.max(0, baseAmount - discount), tenantRates.processing_fee_pct) : Math.max(0, baseAmount - discount) * 0.0727;
+    // La comisión ya se calculó sobre lo que paga la tarjeta (después de descuentos y billetera)
+    const fee = processingFee;
     const total = finalTotalAmount;
 
     const formattedAddress = `${currentDestination.name} | ${currentDestination.address}, ${currentDestination.cityZip}, ${currentDestination.countryCode || currentDestination.countryName} | Tel: ${currentDestination.phone || 'N/A'}`;
@@ -464,23 +464,24 @@ export default function PackageDetailClient({
 
   const servicePrice = selectedRate ? selectedRate.price : 0; 
   const baseAmount = servicePrice + handlingFee + insuranceCost + totalSpecialCharges;
-  const feeBase = Math.max(0, baseAmount - discount);
-  const processingFee = selectedRate ? (getProcessingFee ? getProcessingFee(feeBase, tenantRates.processing_fee_pct) : feeBase * 0.0727) : 0;
-  
-  let finalTotalAmount = Math.max(0, servicePrice + processingFee + handlingFee + insuranceCost + totalSpecialCharges - discount);
+  const subtotalAfterDiscount = Math.max(0, baseAmount - discount);
+
+  // La billetera se aplica al subtotal; la comisión solo se cobra sobre lo que paga la tarjeta
   let appliedWalletAmount = 0;
+  if (useWallet && walletBalance > 0) {
+      appliedWalletAmount = Math.min(walletBalance, subtotalAfterDiscount - 0.50);
+      if (appliedWalletAmount < 0) appliedWalletAmount = 0;
+  }
+
+  const feeBase = Math.max(0, subtotalAfterDiscount - appliedWalletAmount);
+  const processingFee = selectedRate ? getProcessingFee(feeBase, tenantRates.processing_fee_pct) : 0;
+  const finalTotalAmount = feeBase + processingFee;
 
   const activeCardDetails = cards.find(c => c.id === selectedCardId);
   const isTrinidad = activeCardDetails?.country?.toUpperCase() === 'TT';
 
   const tasaTTD = 7.30; 
   const montoTTD = (finalTotalAmount * tasaTTD).toFixed(2);
-
-  if (useWallet && walletBalance > 0) {
-      appliedWalletAmount = Math.min(walletBalance, finalTotalAmount - 0.50);
-      if (appliedWalletAmount < 0) appliedWalletAmount = 0;
-      finalTotalAmount = finalTotalAmount - appliedWalletAmount;
-  }
 
   if (isDelivered) {
     return (
@@ -1075,14 +1076,30 @@ export default function PackageDetailClient({
           </div>
           <button
             onClick={async () => {
-              await fetch('/api/payments/zelle-pending', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  billIds: [pkg.id],
-                  amount: finalTotalAmount - processingFee,
-                })
-              });
+              const zelleSubtotal = Number((finalTotalAmount - processingFee + discount + (useWallet ? appliedWalletAmount : 0)).toFixed(2));
+              const zelleExpected = Number((finalTotalAmount - processingFee).toFixed(2));
+              try {
+                const res = await fetch('/api/payments/zelle-pending', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    billIds: [pkg.id],
+                    subtotal: zelleSubtotal,
+                    expectedAmount: zelleExpected,
+                    promoCode: discount > 0 && appliedPromo ? appliedPromo : undefined,
+                    useWallet,
+                    selectedCourier: selectedRate?.carrier || null,
+                    courierService: selectedRate?.service || null,
+                  }),
+                });
+                if (!res.ok) {
+                  alert(res.status === 409 ? tBills('zelleAmountChanged') : tBills('zelleError'));
+                  return;
+                }
+              } catch {
+                alert(tBills('zelleError'));
+                return;
+              }
               setShowZelleModal(false);
               alert('✅ ' + tBills('zelleSent'));
             }}
