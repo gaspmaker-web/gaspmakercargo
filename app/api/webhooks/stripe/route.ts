@@ -111,7 +111,7 @@ if (subscription) {
         }
       }
 
-      // ── SHOPPER ORDER ────────────────────────────────────────────────
+       // ── SHOPPER ORDER ────────────────────────────────────────────────
       const { type: piType, orderId: piOrderId } = pi.metadata || {};
       if (piType === 'SHOPPER_ORDER' && piOrderId) {
         try {
@@ -126,6 +126,70 @@ if (subscription) {
           console.log(`✅ ShopperOrder ${piOrderId} marcado PAID`);
         } catch (e: any) {
           console.error('❌ Error actualizando ShopperOrder:', e.message);
+        }
+      }
+
+      // ── PAGOS DESDE LA APP: COTIZACIÓN Y ENVÍO ───────────────────────
+      // Red de seguridad: si el teléfono pierde la conexión después de pagar,
+      // el webhook registra el pago. Usa el mismo reclamo atómico que las
+      // rutas confirm-*-mobile, así que nunca se registra dos veces.
+      if ((piType === 'CONSOLIDATION_QUOTE' || piType === 'SHIPMENT_PAYMENT') && pi.metadata?.userId) {
+        try {
+          const md = pi.metadata as Record<string, string>;
+          const payerId = md.userId;
+          const isQuote = piType === 'CONSOLIDATION_QUOTE';
+          const targetId = isQuote ? md.consolidationId : md.shipmentId;
+
+          if (targetId) {
+            const { buildAppPaymentRecord } = await import('@/lib/app-payment-record');
+            const rec = await buildAppPaymentRecord({
+              prisma,
+              pi,
+              userId: payerId,
+              source: isQuote ? 'app_quote' : 'app_shipment',
+              received: isQuote
+                ? { listPrice: parseFloat(md.price), carrier: md.carrier, service: md.service, via: 'webhook' }
+                : { listPrice: Number(md.price), shipmentId: targetId, via: 'webhook' },
+            });
+
+            const claim = await prisma.consolidatedShipment.updateMany({
+              where: isQuote
+                ? { id: targetId, userId: payerId, status: { not: 'PAGADO' } }
+                : { id: targetId, userId: payerId, paidAt: null, status: { not: 'PAGADO' } },
+              data: {
+                ...(isQuote ? { selectedCourier: md.carrier, courierService: md.service } : {}),
+                status: 'PAGADO',
+                paidAt: new Date(),
+                totalAmount: rec.chargedUsd,
+                subtotalAmount: rec.subtotalAmount,
+                processingFee: rec.processingFee,
+                amountCharged: rec.chargedUsd,
+                walletUsed: rec.walletUsed,
+                promoDiscount: rec.promoDiscount,
+                paymentBreakdown: rec.paymentBreakdown,
+              },
+            });
+
+            if (claim.count > 0) {
+              if (!isQuote && md.packageIds) {
+                await prisma.package.updateMany({
+                  where: { id: { in: md.packageIds.split(',').filter(Boolean) }, userId: payerId },
+                  data: { status: 'PAGADO' },
+                });
+              }
+              const { settleDiscounts } = await import('@/lib/payment-discounts');
+              await settleDiscounts({
+                userId: payerId,
+                paymentIntentId: pi.id,
+                metadata: md,
+                type: isQuote ? 'QUOTE_PAYMENT' : 'SHIPMENT_PAYMENT',
+                note: `${isQuote ? 'Quote' : 'Shipment'} payment ${targetId} (webhook)`,
+              });
+              console.log(`✅ Webhook registró pago de app ${piType} ${targetId} (${pi.id})`);
+            }
+          }
+        } catch (e: any) {
+          console.error(`❌ Webhook ${piType} falló para ${pi.id}:`, e.message);
         }
       }
       // ─────────────────────────────────────────────────────────────────
