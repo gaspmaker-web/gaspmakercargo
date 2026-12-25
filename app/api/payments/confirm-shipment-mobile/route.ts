@@ -42,15 +42,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 
-    const { shipmentId, packageIds: pkgRaw } = pi.metadata;
+    const { shipmentId, packageIds: pkgRaw, price } = pi.metadata;
     const packageIds = pkgRaw ? pkgRaw.split(',').filter(Boolean) : [];
+
+    const { buildAppPaymentRecord } = await import('@/lib/app-payment-record');
+    const rec = await buildAppPaymentRecord({
+      prisma,
+      pi,
+      userId,
+      source: 'app_shipment',
+      received: { listPrice: Number(price), shipmentId },
+    });
 
     // 🔒 Reclamo atómico: solo una confirmación puede marcar el envío como pagado
     const claim = await prisma.consolidatedShipment.updateMany({
       where: { id: shipmentId, userId, paidAt: null, status: { not: 'PAGADO' } },
-      data: { status: 'PAGADO', paidAt: new Date() },
+      data: {
+        status: 'PAGADO',
+        paidAt: new Date(),
+        totalAmount:      rec.chargedUsd,
+        subtotalAmount:   rec.subtotalAmount,
+        processingFee:    rec.processingFee,
+        amountCharged:    rec.chargedUsd,
+        walletUsed:       rec.walletUsed,
+        promoDiscount:    rec.promoDiscount,
+        paymentBreakdown: rec.paymentBreakdown,
+      },
     });
-
     if (claim.count === 0) {
       // Ya estaba pagado (confirmación repetida) o no existe: no se liquida nada otra vez
       const exists = await prisma.consolidatedShipment.findUnique({

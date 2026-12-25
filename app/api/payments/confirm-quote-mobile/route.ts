@@ -44,60 +44,14 @@ export async function POST(req: Request) {
 
     const { consolidationId, carrier, service, price } = pi.metadata;
 
-    // Lo que realmente se cobró (Stripe es la fuente) y lo que calculó el servidor al crear el pago
-    const chargedUsd    = Math.round(pi.amount) / 100;
-    const walletUsed    = Number(pi.metadata.walletUsed || 0);
-    const promoDiscount = Number(pi.metadata.promoDiscount || 0);
-
-    // Separar subtotal y comisión con las tarifas de la base (sin valores escritos a mano).
-    // El pago ya se cobró: si falta una tarifa NO se detiene la confirmación, se deja la comisión vacía.
-    let processingFee: number | undefined;
-    let subtotalPaid: number | undefined;
-    let planName = 'STANDARD';
-    let ratesUsed: Record<string, any> = {};
-    try {
-      const { getCurrentTenantId } = await import('@/lib/promo');
-      const { getTenantRates } = await import('@/lib/tenant-rates');
-      const { splitCardCharge } = await import('@/lib/payment-breakdown');
-      const tenantId = await getCurrentTenantId();
-      const tenantRates: any = tenantId ? await getTenantRates(tenantId) : {};
-      const payer = await prisma.user.findUnique({ where: { id: userId }, select: { planType: true } });
-      const isVip = payer?.planType === 'VIP_WHOLESALE';
-      planName = isVip ? 'VIP' : 'STANDARD';
-      const split: any = splitCardCharge({ cardChargeUsd: chargedUsd, isVip, tenantRates });
-      if (split.ok) {
-        processingFee = split.result.processingFee;
-        subtotalPaid = split.result.subtotalPaid;
-        ratesUsed = {
-          processing_fee_pct: tenantRates['processing_fee_pct'],
-          processing_fee_vip_pct: tenantRates['processing_fee_vip_pct'],
-          stripe_fixed_fee: tenantRates['stripe_fixed_fee'],
-        };
-      } else {
-        console.error(`⚠️ confirm-quote-mobile: faltan tarifas (${(split.missing || []).join(', ')}) pi=${pi.id}. Se confirma sin desglose de comisión.`);
-      }
-    } catch (rateErr) {
-      console.error('⚠️ confirm-quote-mobile: no se pudo calcular el desglose', rateErr);
-    }
-
-    const paymentBreakdown = {
-      version: 1,
+    const { buildAppPaymentRecord } = await import('@/lib/app-payment-record');
+    const rec = await buildAppPaymentRecord({
+      prisma,
+      pi,
+      userId,
       source: 'app_quote',
-      plan: planName,
-      paymentIntentId: pi.id,
-      currency: pi.currency,
-      amountInCents: pi.amount,
       received: { listPrice: parseFloat(price), carrier, service },
-      charged: {
-        cardUsd: chargedUsd,
-        walletUsd: walletUsed,
-        promoUsd: promoDiscount,
-        processingFee: processingFee ?? null,
-        subtotalPaid: subtotalPaid ?? null,
-      },
-      promo: pi.metadata.promoCode ? { id: pi.metadata.promoId || null, code: pi.metadata.promoCode } : null,
-      ratesUsed,
-    };
+    });
 
     // Reclamo atómico: solo la primera confirmación ejecuta los efectos
     const claim = await prisma.consolidatedShipment.updateMany({
@@ -105,13 +59,13 @@ export async function POST(req: Request) {
       data: {
         selectedCourier: carrier,
         courierService:  service,
-        totalAmount:     chargedUsd,
-        subtotalAmount:  subtotalPaid,
-        processingFee:   processingFee,
-        amountCharged:   chargedUsd,
-        walletUsed:      walletUsed,
-        promoDiscount:   promoDiscount,
-        paymentBreakdown,
+        totalAmount:     rec.chargedUsd,
+        subtotalAmount:  rec.subtotalAmount,
+        processingFee:   rec.processingFee,
+        amountCharged:   rec.chargedUsd,
+        walletUsed:      rec.walletUsed,
+        promoDiscount:   rec.promoDiscount,
+        paymentBreakdown: rec.paymentBreakdown,
         status:          'PAGADO',
         paidAt:          new Date(),
       },
