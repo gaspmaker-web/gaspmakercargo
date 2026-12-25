@@ -119,3 +119,26 @@ Para corregir peso, medidas, contenedor y recargos sin tocar Supabase.
 11. Decidir sobre scripts/check-*.ts (tienen tarifas de prueba escritas a mano): leer la base o borrarlos.
 12. Avisar a Shannon; reembolsar cobro de prueba $0.50; Aisha; regenerar cotización GMC-SHIP-778208 (desarrollo).
 13. Apple: esperar respuesta del Case ID 103048279198. Luego unir fix-pss-app + feature/promos-giftcards-app, subir versión sobre 1.2.2 (17).
+
+## Pagos: app, Zelle y admin (2026-12-24 / 25)
+
+### Hecho y en producción
+- Pagos de la app (checkout-quote-mobile -> confirm-quote-mobile): ahora guardan amountCharged (lo que cobró Stripe), subtotal y comisión separados con las tarifas de la base, walletUsed, promoDiscount y paymentBreakdown (source app_quote). totalAmount pasa a ser lo realmente cobrado. Commit 5acac38. Verificado en producción con un pago real (M-bb-7AORT5TJ: 119.27 billetera + 0.50 tarjeta).
+- Zelle (commit 9a447e1):
+  - zelle-pending valida que las facturas son del usuario, calcula billetera y código en el servidor con computeDiscounts (sin comisión), rechaza con 409 si el monto de la pantalla no coincide, reparte entre facturas y guarda walletUsed/promoDiscount en cada una.
+  - confirm-zelle exige el monto recibido en el banco; si no coincide con el declarado (tolerancia 0.01) responde 409 AMOUNT_MISMATCH y no marca pagado. Al confirmar descuenta la billetera con historial (type ZELLE_PAYMENT) y registra el canje del código. Zelle no tiene comisión de procesamiento. Si el saldo ya no alcanza, se confirma igual y se avisa a los admins.
+  - Tarjeta del admin (BotonConfirmarZelle): cliente, servicio, libras, subtotal, billetera, código, monto a verificar y campo "monto recibido". Textos en el grupo AdminZelle (en, es, fr, pt).
+  - Tarjeta de "Pagado": ahora muestra también courierService.
+- Pantallas web (commit 11b69ae): la comisión se calcula sobre lo que paga la tarjeta, después de la billetera (PendingBillsClient y PackageDetailClient); el Zelle manda subtotal, código y useWallet; el manejador de PackageDetailClient usa el mismo processingFee. Claves nuevas en PendingBills: walletApplied, zelleError, zelleAmountChanged.
+- Correcciones manuales: Shannon Best (GMC-SHIP-630007, 749.36) y Nandesh (GMC-SHIP-951132, Zelle 118.25, comisión 0).
+- Prueba en desarrollo: scripts/dev-test-quote-payment.ts (no se sube a git; simula el pago de la app contra el servidor local con tarjeta de prueba).
+
+### Pendiente
+1. confirm-shipment-mobile y checkout-shipment-mobile (la app pagando envíos): mismo tratamiento que confirm-quote-mobile.
+2. El servidor toma el price que manda el teléfono (checkout-quote-mobile) y el amountNet que manda la web (/api/payments/charge): fase 2, cotización completa en el servidor con lib/consolidation-pricing.
+3. lib/payment-discounts.ts: valores de respaldo escritos a mano (0.044, 0.30, 0) y el catch que sigue con ellos en silencio (líneas ~49-62). Debe detenerse con error nombrando la tarifa.
+4. La app: dirección de producción escrita a mano en unos 37 archivos y llave de Stripe en app/_layout.tsx; deben salir de variables de entorno. Valores de respaldo (0.044, 0.30, 0.50, 0.60, 120, 180, 275, 40, 0.03, 22, 28, 230, 2.80) y getDate() del teléfono para la ventana VIP en vez de business_timezone. home.tsx cotiza la comisión estándar también a VIP.
+5. Si el teléfono pierde la conexión después de pagar, confirm-*-mobile no se ejecuta y el webhook no maneja CONSOLIDATION_QUOTE: pagado en Stripe y pendiente en la base.
+6. PackageDetailClient: la comisión usa solo el porcentaje estándar (VIP vería comisión). tasaTTD 7.30 escrita a mano en las dos pantallas. En el modal de Zelle falta bloquear doble clic.
+7. Tarjeta de "Pagado" del admin: mostrar método (Zelle/tarjeta/efectivo), fecha y hora, billetera y código (textos nuevos a traducciones). Botón "Rechazar Zelle" (devuelve a pendiente sin descontar). Billetera con Zelle: se valida al avisar y se descuenta al confirmar; no se reserva.
+8. Pendientes anteriores: divisor 139 vs dim_factor 166 (necesita OK explícito), destino de shipments/create (US/INTL), consolidate-confirm sin la librería compartida, webhook sin cancelación/pago fallido, regla Premium Cargo, hardcodes listados en la sección anterior, .env.local con Supabase de producción, decisión sobre scripts/check-*.ts, Aisha, Apple (Case ID 103048279198).
