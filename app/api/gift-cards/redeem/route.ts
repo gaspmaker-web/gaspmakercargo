@@ -10,6 +10,7 @@ export async function POST(req: Request) {
   try {
     const prisma = (await import('@/lib/prisma')).default;
     const { getSessionUser, normalizeCode, getCurrentTenantId } = await import('@/lib/promo');
+    const { creditWallet } = await import('@/lib/wallet');
 
     const user = await getSessionUser(req);
     if (!user) return NextResponse.json({ ok: false, code: 'UNAUTHORIZED' }, { status: 401 });
@@ -44,10 +45,8 @@ export async function POST(req: Request) {
         return { ok: false, code: 'USED' };
       }
 
-      await tx.user.update({
-        where: { id: user.id },
-        data: { walletBalance: { increment: card.amount } },
-      });
+      // Suma redondeada a centavos (evita decimales flotantes en el saldo)
+      await creditWallet(tx, user.id, Number(card.amount));
 
       await tx.walletTransaction.create({
         data: {

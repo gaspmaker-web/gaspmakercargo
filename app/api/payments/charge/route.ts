@@ -10,6 +10,7 @@ export async function POST(req: Request) {
     const prisma = (await import("@/lib/prisma")).default;
     const { getTenantStripe } = await import("@/lib/tenant-stripe");
     const stripe = await getTenantStripe();
+        const { creditWallet, debitWallet } = await import("@/lib/wallet");
     
     // 🔥 IMPORTAMOS LA LIBRERÍA DE NOTIFICACIONES
     const { sendPaymentReceiptEmail, sendAdminPaymentAlert, sendNotification, getT } = await import("@/lib/notifications");
@@ -285,10 +286,7 @@ const tenantId = await getTenantId(tenantSlug);
     // =========================================================================
     
     if (appliedWallet > 0) {
-        await prisma.user.update({
-            where: { id: user.id },
-            data: { walletBalance: { decrement: appliedWallet } }
-        });
+        await debitWallet(prisma, user.id, Number(appliedWallet), { allowNegative: true });
     }
     
     const numAmountNet = Number(amountNet);
@@ -327,16 +325,10 @@ const tenantId = await getTenantId(tenantSlug);
                 if (promotor) {
                     console.log(`- 🎁 Repartiendo premio. Sumando $25 al Promotor ID: ${promotor.id}`);
                     
-                    await prisma.user.update({
-                        where: { id: promotor.id },
-                        data: { walletBalance: { increment: 25.00 } }
-                    });
+                                       await creditWallet(prisma, promotor.id, 25);
 
                     // 🎁 También damos $25 al cliente nuevo por usar el código de referido
-                    await prisma.user.update({
-                        where: { id: user.id },
-                        data: { walletBalance: { increment: 25.00 } }
-                    });
+                                       await creditWallet(prisma, user.id, 25);
 
                     await sendNotification({
                         userId: promotor.id,

@@ -1,3 +1,4 @@
+import { debitWallet } from '@/lib/wallet';
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export type DiscountScope = 'SHIPPING' | 'PICKUP' | 'SHOPPER' | 'ALL_DEBT' | 'STORAGE' | 'MAILBOX';
@@ -210,11 +211,8 @@ export async function settleDiscounts(opts: {
   const walletUsed = Number(opts.metadata.walletUsed || 0);
   if (walletUsed > 0) {
     await prisma.$transaction(async (tx) => {
-      const dec = await tx.user.updateMany({
-        where: { id: opts.userId, walletBalance: { gte: walletUsed } },
-        data: { walletBalance: { decrement: walletUsed } },
-      });
-      if (dec.count === 0) {
+       const ok = await debitWallet(tx, opts.userId, walletUsed);
+      if (!ok) {
         console.error(`⚠️ settleDiscounts: saldo insuficiente al confirmar. user=${opts.userId} pi=${opts.paymentIntentId} walletUsed=${walletUsed}`);
         return;
       }
