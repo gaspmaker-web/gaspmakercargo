@@ -41,6 +41,7 @@ export interface AuraRates {
   rate_minivan: number;
   rate_cargo_van: number;
   rate_box_truck: number;
+    dim_factor: number; // divisor volumétrico (in³/lb), viene de tenant_rates.dim_factor
   // Pre-built pallet
   pre_built_flat: number;
   pre_built_radius: number;
@@ -68,6 +69,7 @@ export const DEFAULT_AURA_RATES: AuraRates = {
   rate_minivan: 1.50,
   rate_cargo_van: 1.75,
   rate_box_truck: 2.50,
+    dim_factor: 166,
   pre_built_flat: 163.95,
   pre_built_radius: 20,
   base_radius: 10,
@@ -148,7 +150,7 @@ function getVehicleInfo(totalWeight: number, palletCount: number, rates: AuraRat
 // ==========================================
 // 🔥 HELPER: Determina si un pallet es FULL
 // ==========================================
-function isFullPallet(length: number, width: number, height: number, realWeight: number): boolean {
+function isFullPallet(length: number, width: number, height: number, realWeight: number, dimFactor: number): boolean {
   const PALLET_L = 40;
   const PALLET_W = 48;
   const MIN_FULL_HEIGHT = 36;
@@ -162,7 +164,7 @@ function isFullPallet(length: number, width: number, height: number, realWeight:
 
   const heightOk = dims[2] >= MIN_FULL_HEIGHT;
   const weightOk = realWeight >= 10;
-  const volWeight = (length * width * height) / 166;
+    const volWeight = (length * width * height) / dimFactor;
 
   return (baseMatchesPallet && heightOk && weightOk) || volWeight >= 151;
 }
@@ -188,6 +190,9 @@ export function calculateAuraLocalDelivery(
   distanceMiles: number = 0,
   rates: AuraRates = DEFAULT_AURA_RATES
 ): AuraResult {
+    if (!(rates.dim_factor > 0)) {
+    throw new Error('Missing rate: dim_factor');
+  }
   let totalBillableWeight = 0;
 
   const PALLET_LENGTH = 48;
@@ -207,11 +212,11 @@ export function calculateAuraLocalDelivery(
     // ==========================================
     boxes.forEach(box => {
       const realWeight = box.realWeight || 1;
-      const volWeight = (box.length * box.width * box.height) / 166;
+            const volWeight = (box.length * box.width * box.height) / rates.dim_factor;
       const billableWeight = realWeight;
       totalBillableWeight += billableWeight;
 
-      const full = isFullPallet(box.length, box.width, box.height, realWeight);
+                  const full = isFullPallet(box.length, box.width, box.height, realWeight, rates.dim_factor);
 
       pallets.push({
         layers: [{ areaUsed: box.length * box.width, maxHeight: box.height }],

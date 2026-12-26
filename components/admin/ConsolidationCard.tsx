@@ -57,6 +57,14 @@ export default function ConsolidationCard({ request }: { request: any }) {
     container_caja_regular: 7.00,
   });
 
+    const [dimFactor, setDimFactor] = useState<number>(0);
+  useEffect(() => {
+    fetch('/api/admin/dim-factor')
+      .then(r => r.json())
+      .then(d => { if (d?.dimFactor > 0) setDimFactor(Number(d.dimFactor)); })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     fetch('/api/admin/rates')
       .then(r => r.json())
@@ -170,6 +178,10 @@ export default function ConsolidationCard({ request }: { request: any }) {
                 setIsSaving(false);
                 return alert("⚠️ Por favor completa el Peso y las 3 Medidas en todas las filas.");
             }
+                        if (!(dimFactor > 0)) {
+                setIsSaving(false);
+                return alert("⚠️ No se pudo cargar el divisor volumétrico (dim_factor). Recarga la página o revisa Configuración.");
+            }
 
             payload.containerQuantities = containerQuantities;
             payload.containerFee = CONTAINER_OPTIONS.reduce(
@@ -185,7 +197,7 @@ export default function ConsolidationCard({ request }: { request: any }) {
                 const l = parseFloat(p.length);
                 const wd = parseFloat(p.width);
                 const h = parseFloat(p.height);
-                const volWeight = (l * wd * h) / 166;
+                const volWeight = (l * wd * h) / dimFactor;
 
                 return {
                     weight: w,

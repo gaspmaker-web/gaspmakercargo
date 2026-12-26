@@ -70,6 +70,11 @@ export async function POST(req: Request) {
     };
 
     if (isAura && auraPieces && auraPieces.length > 0) {
+        const dimFactor = rate('dim_factor');
+        if (!(dimFactor > 0)) {
+            console.error('consolidate-confirm: falta la tarifa dim_factor en tenant_rates');
+            return NextResponse.json({ message: 'Missing rate: dim_factor' }, { status: 500 });
+        }
         let totalRealWeight = 0;
         let totalVolWeight = 0;
         auraPieces.forEach((p: any) => {
@@ -78,7 +83,7 @@ export async function POST(req: Request) {
             const wd = parseFloat(p.width) || 0;
             const h = parseFloat(p.height) || 0;
             totalRealWeight += w;
-            totalVolWeight += (l * wd * h) / 166;
+            totalVolWeight += (l * wd * h) / dimFactor;
         });
         const chargeableWeight = Math.max(totalRealWeight, totalVolWeight);
 

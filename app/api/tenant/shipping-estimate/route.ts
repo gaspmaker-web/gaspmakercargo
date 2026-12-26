@@ -45,13 +45,21 @@ export async function GET(req: Request) {
     const minAir11    = getRate('min_rate_mid');
     const oceanPerCft = getRate('ocean_per_cuft');
     const minOcean    = getRate('ocean_min_1_5cuft');
-    const dimFactor   = getRate('dim_factor') || 139;
+       // dim_factor es global (sin país): se lee aparte porque la consulta de arriba filtra por país
+    const dimRow = await prisma.tenantRate.findFirst({
+        where: { tenantId, concept: 'dim_factor', countryCode: null },
+    });
+    const dimFactor = dimRow ? Number(dimRow.value) : 0;
 
     const hasAir   = airPerLb > 0;
     const hasOcean = oceanPerCft > 0;
 
     // 📦 Peso volumétrico
     let chargeableWeight = weightLbs;
+        if (lengthIn > 0 && widthIn > 0 && heightIn > 0 && !(dimFactor > 0)) {
+        console.error('shipping-estimate: falta la tarifa dim_factor en tenant_rates');
+        return NextResponse.json({ error: 'Missing rate: dim_factor' }, { status: 500 });
+    }
     if (lengthIn > 0 && widthIn > 0 && heightIn > 0) {
         const dimWeight = (lengthIn * widthIn * heightIn) / dimFactor;
         chargeableWeight = Math.max(weightLbs, dimWeight);

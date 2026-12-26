@@ -137,7 +137,7 @@ export default function PackageActions({ pkg, locale, onDeliverStore }: PackageA
     window.open(`/print/label?${params.toString()}`, '_blank');
   };
 
-  const handleGenerateInvoice = () => {
+    const handleGenerateInvoice = async () => {
     const date = new Date().toLocaleDateString('en-US');
     const totalWeightNum = parseFloat(pkg.weightLbs || 0);
     const weightLbs = totalWeightNum.toFixed(2);
@@ -159,9 +159,21 @@ export default function PackageActions({ pkg, locale, onDeliverStore }: PackageA
     const wid = parseFloat(pkg.widthIn || 0);
     const hgt = parseFloat(pkg.heightIn || 0);
     let dimsHtml = '';
-    if (len > 0 && wid > 0 && hgt > 0) {
-      const volWeight = ((len * wid * hgt) / 139).toFixed(2);
-      dimsHtml = `<tr><th>Dimensions:</th><td style="color:#555;font-weight:normal;">${len} x ${wid} x ${hgt} in</td></tr><tr><th>Volumetric Wgt:</th><td style="color:#555;font-weight:normal;">${volWeight} lbs</td></tr>`;
+       if (len > 0 && wid > 0 && hgt > 0) {
+      dimsHtml = `<tr><th>Dimensions:</th><td style="color:#555;font-weight:normal;">${len} x ${wid} x ${hgt} in</td></tr>`;
+      try {
+        const res = await fetch('/api/admin/dim-factor');
+        const d = await res.json();
+        const dimFactor = Number(d?.dimFactor);
+        if (dimFactor > 0) {
+          const volWeight = ((len * wid * hgt) / dimFactor).toFixed(2);
+          dimsHtml += `<tr><th>Volumetric Wgt:</th><td style="color:#555;font-weight:normal;">${volWeight} lbs</td></tr>`;
+        } else {
+          console.error('Invoice: dim_factor no disponible, se omite el peso volumétrico');
+        }
+      } catch (e) {
+        console.error('Invoice: no se pudo leer dim_factor', e);
+      }
     }
     let allItems: any[] = [];
     let calculatedDeclaredValue = 0;

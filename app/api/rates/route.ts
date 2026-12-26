@@ -145,12 +145,21 @@ const rateText = (concept: string, countryCode?: string, fallback: string = ''):
     const wid = parseFloat(dimensions?.width) || undefined;
     const hgt = parseFloat(dimensions?.height) || undefined;
 
+     // ================================================================
+    // 🔥 CÁLCULO DE PESO COBRABLE AÉREO (divisor volumétrico desde tenant_rates)
     // ================================================================
-    // 🔥 CÁLCULO DE PESO COBRABLE AÉREO (Regla Aerolínea / 139)
-    // ================================================================
-    const volumetricWeightAir = (len && wid && hgt) 
-        ? (len * wid * hgt) / 139 
-        : 0;
+    let volumetricWeightAir = 0;
+    if (len && wid && hgt) {
+        const dimFactor = rate('dim_factor');
+        if (!(dimFactor > 0)) {
+            console.error('rates: falta la tarifa dim_factor en tenant_rates');
+            return NextResponse.json(
+                { error: 'Missing rate: dim_factor', message: 'Missing rate: dim_factor' },
+                { status: 500 }
+            );
+        }
+        volumetricWeightAir = (len * wid * hgt) / dimFactor;
+    }
     
     const chargeableWeight = Math.max(finalWeightLbs, volumetricWeightAir);
 
@@ -324,6 +333,7 @@ const auraRates = {
   base_501_600: rate('local_base_501_600lbs', undefined, DEFAULT_AURA_RATES.base_501_600),
   base_601_800: rate('local_base_601_800lbs', undefined, DEFAULT_AURA_RATES.base_601_800),
   base_801plus: rate('local_base_801plus',    undefined, DEFAULT_AURA_RATES.base_801plus),
+    dim_factor:     rate('dim_factor'),
   rate_car_suv:   rate('local_per_mile_car_suv',   undefined, DEFAULT_AURA_RATES.rate_car_suv),
   rate_minivan:   rate('local_per_mile_minivan',   undefined, DEFAULT_AURA_RATES.rate_minivan),
   rate_cargo_van: rate('local_per_mile_cargo_van', undefined, DEFAULT_AURA_RATES.rate_cargo_van),

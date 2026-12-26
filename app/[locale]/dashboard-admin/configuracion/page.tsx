@@ -721,6 +721,7 @@ const internationalCountries = Array.from(new Set(
                   { concept: 'ttd_exchange_rate', label: 'TTD Exchange Rate (TT$)', multiplier: 1, suffix: 'TT$' },
                   { concept: 'storage_per_cuft_per_month', label: 'Storage /ft³/month', multiplier: 1, suffix: '$' },
                   { concept: 'storage_free_days', label: 'Free storage days', multiplier: 1, suffix: 'days' },
+                  { concept: 'dim_factor', label: 'Air Volumetric Divisor (in³/lb)', multiplier: 1, suffix: 'in³/lb' },
                   { concept: 'processing_fee_pct', label: 'Stripe Processing Fee (%)', multiplier: 100, suffix: '%' },
                   { concept: 'processing_fee_vip_pct', label: 'VIP Processing Fee (%)', multiplier: 100, suffix: '%' },
                   { concept: 'vip_free_days_start', label: 'VIP Free Days Start', multiplier: 1, suffix: 'day' },
