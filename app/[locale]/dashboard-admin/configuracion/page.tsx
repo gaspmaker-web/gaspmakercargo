@@ -305,9 +305,9 @@ const setTextRate = (concept: string, countryCode: string | null, value: string)
   });
 };
 
-  const getRate = (concept: string, countryCode: string | null = null) => {
+   const getRate = (concept: string, countryCode: string | null = null) => {
     const r = rates.find(r => r.concept === concept && r.countryCode === countryCode);
-    return r?.value ?? 0;
+    return Number(r?.value ?? 0);
   };
 
 const setRate = (concept: string, countryCode: string | null, value: number) => {
