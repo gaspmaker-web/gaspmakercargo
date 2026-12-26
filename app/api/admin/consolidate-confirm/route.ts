@@ -37,9 +37,56 @@ export async function POST(req: Request) {
         isAura,
         auraPieces,
         extraCharges,
-        containerType,
-        containerFee
+          containerType: clientContainerType,
+        containerFee: clientContainerFee,
+        containerQuantities
     } = await req.json();
+
+    // 📦 El total de contenedores lo calcula el servidor con tenant_rates.
+    // Si llegan cantidades, mandan ellas; lo que calculó el navegador se ignora.
+    // Sin cantidades (petición antigua) se conserva el comportamiento anterior.
+    const CONTAINER_RATE_KEYS: Record<string, string> = {
+        EH: 'container_eh',
+        E: 'container_e',
+        D: 'container_d',
+        JUMBO_FIBER: 'container_jumbo_fiber',
+        REGULAR: 'container_caja_regular',
+    };
+    let containerFee: any = clientContainerFee;
+    let containerType: any = clientContainerType;
+
+    if (containerQuantities && typeof containerQuantities === 'object') {
+        const missingContainerRates: string[] = [];
+        const selectedTypes: string[] = [];
+        let computedFee = 0;
+
+        for (const [id, qtyRaw] of Object.entries(containerQuantities)) {
+            const qty = Number(qtyRaw) || 0;
+            if (qty <= 0) continue;
+            const key = CONTAINER_RATE_KEYS[id];
+            if (!key) {
+                return NextResponse.json({ message: `Unknown container type: ${id}` }, { status: 400 });
+            }
+            const price = rate(key);
+            if (!(price > 0)) {
+                missingContainerRates.push(key);
+                continue;
+            }
+            computedFee += qty * price;
+            selectedTypes.push(id);
+        }
+
+        if (missingContainerRates.length > 0) {
+            console.error(`consolidate-confirm: faltan tarifas (${missingContainerRates.join(', ')})`);
+            return NextResponse.json(
+                { message: `Missing rate(s): ${missingContainerRates.join(', ')}` },
+                { status: 500 }
+            );
+        }
+
+        containerFee = selectedTypes.length > 0 ? parseFloat(computedFee.toFixed(2)) : 0;
+        containerType = selectedTypes.length > 0 ? selectedTypes.join(',') : null;
+    }
 
     const consolidationWithPkgs = await prisma.consolidatedShipment.findUnique({
         where: { id: consolidationId },
