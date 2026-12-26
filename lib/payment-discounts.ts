@@ -39,36 +39,63 @@ export type DiscountResult =
     }
   | { ok: false; status: number; message: string };
 
-async function getPricingContext(userId: string) {
+async function getPricingContext(userId: string, needsFee: boolean):
+  Promise<
+    | { ok: true; pct: number; fixed: number; balance: number }
+    | { ok: false; status: number; message: string }
+  > {
   const prisma = (await import('@/lib/prisma')).default;
-
-  let pct = 0.044;
-  let fixed = 0.30;
-  let vipPct = 0;
-  try {
-    const { getCurrentTenantId } = await import('@/lib/promo');
-    const { getTenantRate } = await import('@/lib/tenant-rates');
-    const tenantId = await getCurrentTenantId();
-    if (tenantId) {
-      pct = (await getTenantRate(tenantId, 'processing_fee_pct')) ?? 0.044;
-      fixed = (await getTenantRate(tenantId, 'stripe_fixed_fee')) ?? 0.30;
-      vipPct = (await getTenantRate(tenantId, 'processing_fee_vip_pct')) ?? 0;
-    }
-  } catch (e) {
-    console.error('payment-discounts: no se pudieron leer las tarifas, uso valores por defecto', e);
-  }
 
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: { planType: true, walletBalance: true },
   });
   const isVip = u?.planType === 'VIP_WHOLESALE';
+  const balance = Number(u?.walletBalance || 0);
 
-  return {
-    pct: isVip ? Number(vipPct) : Number(pct),
-    fixed: isVip ? 0 : Number(fixed),
-    balance: Number(u?.walletBalance || 0),
-  };
+  // Sin cargo incluido no se usan tarifas de procesamiento
+  if (!needsFee) return { ok: true, pct: 0, fixed: 0, balance };
+
+  // Las tarifas salen solo de la base. Si falta una, se detiene y se nombra.
+  const missing: string[] = [];
+  let pct = 0;
+  let fixed = 0;
+  try {
+    const { getCurrentTenantId } = await import('@/lib/promo');
+    const { getTenantRate } = await import('@/lib/tenant-rates');
+    const tenantId = await getCurrentTenantId();
+    if (!tenantId) {
+      return { ok: false, status: 500, message: 'Tenant not resolved.' };
+    }
+
+    const read = async (concept: string): Promise<number | null> => {
+      const v = await getTenantRate(tenantId, concept);
+      const n = v === undefined || v === null ? NaN : Number(v);
+      if (!Number.isFinite(n)) {
+        missing.push(concept);
+        return null;
+      }
+      return n;
+    };
+
+    if (isVip) {
+      pct = (await read('processing_fee_vip_pct')) ?? 0;
+      fixed = 0; // VIP nunca paga el cargo fijo
+    } else {
+      pct = (await read('processing_fee_pct')) ?? 0;
+      fixed = (await read('stripe_fixed_fee')) ?? 0;
+    }
+  } catch (e) {
+    console.error('payment-discounts: no se pudieron leer las tarifas', e);
+    return { ok: false, status: 500, message: 'Could not read rates.' };
+  }
+
+  if (missing.length > 0) {
+    console.error(`payment-discounts: faltan tarifas (${missing.join(', ')})`);
+    return { ok: false, status: 500, message: `Missing rate(s): ${missing.join(', ')}` };
+  }
+
+  return { ok: true, pct, fixed, balance };
 }
 
 /**
@@ -88,7 +115,12 @@ export async function computeDiscounts(opts: {
   if (!(subtotal > 0)) return { ok: false, status: 400, message: 'Invalid amount.' };
 
   const feeIncluded = opts.feeIncluded === true;
-  const { pct, fixed, balance } = await getPricingContext(opts.userId);
+     const ctx = await getPricingContext(opts.userId, feeIncluded);
+  if (!ctx.ok) {
+    const err = ctx as { ok: false; status: number; message: string };
+    return { ok: false, status: err.status, message: err.message };
+  }
+  const { pct, fixed, balance } = ctx as { ok: true; pct: number; fixed: number; balance: number };
 
   const net = feeIncluded ? round2(subtotal * (1 - pct) - fixed) : subtotal;
   if (!(net > 0)) return { ok: false, status: 400, message: 'Invalid amount.' };

@@ -44,17 +44,33 @@ export async function POST(req: Request) {
     const { getTenantRates } = await import('@/lib/tenant-rates');
     const tenantId = (consolidation as any).tenant_id || null;
     const tenantRates = tenantId ? await getTenantRates(tenantId) : {};
-    const getRate = (key: string, fallback: number): number => {
-      const val = (tenantRates as any)[key] ?? fallback;
-      return parseFloat(String(val));
+
+    // Las tarifas salen solo de la base. Si falta una que hace falta, se detiene.
+    const missingRates: string[] = [];
+    const getRate = (key: string): number => {
+      const val = (tenantRates as any)[key];
+      const n = val === undefined || val === null ? NaN : parseFloat(String(val));
+      if (!Number.isFinite(n)) {
+        missingRates.push(key);
+        return 0;
+      }
+      return n;
     };
 
     let extraTotal = 0;
-    if (extra.hazmatPrepFee)         extraTotal += getRate('hazmat_prep_fee', 120);
-    if (extra.hazmatShippingLineFee) extraTotal += getRate('hazmat_shipping_line_fee', 180);
-    if (extra.airHazmat)             extraTotal += getRate('air_hazmat_fee', 275);
-    if (extra.eei)                   extraTotal += getRate('eei_fee', 40);
+    if (extra.hazmatPrepFee)         extraTotal += getRate('hazmat_prep_fee');
+    if (extra.hazmatShippingLineFee) extraTotal += getRate('hazmat_shipping_line_fee');
+    if (extra.airHazmat)             extraTotal += getRate('air_hazmat_fee');
+    if (extra.eei)                   extraTotal += getRate('eei_fee');
     if (extra.containerFee)          extraTotal += parseFloat(extra.containerFee) || 0;
+
+    if (missingRates.length > 0) {
+      console.error(`select-rate: faltan tarifas (${missingRates.join(', ')}) para tenant ${tenantId}`);
+      return NextResponse.json(
+        { message: `Missing rate(s): ${missingRates.join(', ')}` },
+        { status: 500 }
+      );
+    }
 
     const courierPrice = parseFloat(price);
     const finalTotal = parseFloat((courierPrice + extraTotal).toFixed(2));
