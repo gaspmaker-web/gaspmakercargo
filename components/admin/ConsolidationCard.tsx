@@ -35,7 +35,7 @@ export default function ConsolidationCard({ request }: { request: any }) {
       setSpecialCharges(prev => ({ ...prev, [charge]: !prev[charge] }));
   };
 
-  // Lógica Automática EEI: Si supera $2,500, se marca el Trámite EEI
+    // EEI: umbral legal de exportación ($2,500 de valor). No es una tarifa del negocio.
   useEffect(() => {
       if (parseFloat(finalValue || '0') > 2500) {
           setSpecialCharges(prev => ({ ...prev, eei: true }));
@@ -43,52 +43,39 @@ export default function ConsolidationCard({ request }: { request: any }) {
           setSpecialCharges(prev => ({ ...prev, eei: false }));
       }
   }, [finalValue]);
-
-  // 🏢 TARIFAS DINÁMICAS DESDE BD
-  const [hazmatRates, setHazmatRates] = useState({
-    hazmat_prep_fee: 120.00,
-    hazmat_shipping_line_fee: 180.00,
-    air_hazmat_fee: 275.00,
-    eei_fee: 40.00,
-    container_eh: 20.00,
-    container_e: 30.00,
-    container_d: 60.00,
-    container_jumbo_fiber: 50.00,
-    container_caja_regular: 7.00,
-  });
-
-    const [dimFactor, setDimFactor] = useState<number>(0);
-  useEffect(() => {
-    fetch('/api/admin/dim-factor')
-      .then(r => r.json())
-      .then(d => { if (d?.dimFactor > 0) setDimFactor(Number(d.dimFactor)); })
-      .catch(() => {});
-  }, []);
+  // 🏢 TARIFAS DESDE BD. Sin precios de respaldo: si falta una tarifa no se procesa.
+  type ConsolidationRates = {
+    hazmat_prep_fee: number;
+    hazmat_shipping_line_fee: number;
+    air_hazmat_fee: number;
+    eei_fee: number;
+    container_eh: number;
+    container_e: number;
+    container_d: number;
+    container_jumbo_fiber: number;
+    container_caja_regular: number;
+  };
+  const [ratesData, setRatesData] = useState<{ dimFactor: number; rates: ConsolidationRates } | null>(null);
+  const [ratesError, setRatesError] = useState<string>('');
 
   useEffect(() => {
-    fetch('/api/admin/rates')
-      .then(r => r.json())
-      .then(data => {
-        if (data.rates) {
-          const getRate = (concept: string) => {
-            const r = data.rates.find((r: any) => r.concept === concept && !r.countryCode);
-            return r ? Number(r.value) : null;
-          };
-          setHazmatRates({
-            hazmat_prep_fee: getRate('hazmat_prep_fee') ?? 120.00,
-            hazmat_shipping_line_fee: getRate('hazmat_shipping_line_fee') ?? 180.00,
-            air_hazmat_fee: getRate('air_hazmat_fee') ?? 275.00,
-            eei_fee: getRate('eei_fee') ?? 40.00,
-            container_eh: getRate('container_eh') ?? 20.00,
-            container_e: getRate('container_e') ?? 30.00,
-            container_d: getRate('container_d') ?? 60.00,
-            container_jumbo_fiber: getRate('container_jumbo_fiber') ?? 50.00,
-            container_caja_regular: getRate('container_caja_regular') ?? 7.00,
-          });
-        }
+    fetch('/api/admin/consolidation-rates')
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d?.message || 'Could not load rates');
+        return d;
       })
-      .catch(() => {});
+      .then((d) => setRatesData({ dimFactor: Number(d.dimFactor), rates: d.rates }))
+      .catch((e) => setRatesError(e.message || 'Could not load rates'));
   }, []);
+
+  const ratesReady = ratesData !== null;
+  const dimFactor = ratesData?.dimFactor ?? 0;
+  // Los ceros solo se muestran mientras cargan; procesar está bloqueado hasta que lleguen las tarifas.
+  const hazmatRates: ConsolidationRates = ratesData?.rates ?? {
+    hazmat_prep_fee: 0, hazmat_shipping_line_fee: 0, air_hazmat_fee: 0, eei_fee: 0,
+    container_eh: 0, container_e: 0, container_d: 0, container_jumbo_fiber: 0, container_caja_regular: 0,
+  };
 
   // 🚢 ESTADO PARA CONTAINER MARÍTIMO
   const [containerQuantities, setContainerQuantities] = useState<Record<string, number>>({
@@ -178,9 +165,9 @@ export default function ConsolidationCard({ request }: { request: any }) {
                 setIsSaving(false);
                 return alert("⚠️ Por favor completa el Peso y las 3 Medidas en todas las filas.");
             }
-                        if (!(dimFactor > 0)) {
+                                  if (!ratesReady || !(dimFactor > 0)) {
                 setIsSaving(false);
-                return alert("⚠️ No se pudo cargar el divisor volumétrico (dim_factor). Recarga la página o revisa Configuración.");
+                return alert(`⚠️ No se pudieron cargar las tarifas. ${ratesError || 'Recarga la página o revisa Configuración.'}`);
             }
 
             payload.containerQuantities = containerQuantities;
@@ -568,7 +555,7 @@ export default function ConsolidationCard({ request }: { request: any }) {
                                         <span className="text-[8px] bg-blue-500 text-white px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">Auto</span>
                                     )}
                                 </div>
-                                <p className="text-[10px] text-blue-600 font-bold mt-0.5">+$40.00</p>
+                                  <p className="text-[10px] text-blue-600 font-bold mt-0.5">+${hazmatRates.eei_fee.toFixed(2)}</p>
                             </div>
                         </label>
                     </div>
