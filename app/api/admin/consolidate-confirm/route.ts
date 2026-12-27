@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { businessToday } from '@/lib/business-date';
 
 export const dynamic = 'force-dynamic';
 
@@ -197,7 +198,7 @@ export async function POST(req: Request) {
                 const pssStartDate = rateText('pss_start_date', undefined, '').replace(/^0$/, '');
                 const pssEndDate = rateText('pss_end_date', undefined, '').replace(/^0$/, '');
                 if (pssActive === 1 && pssPercentage > 0) {
-                    const today = new Date().toISOString().split('T')[0];
+                    const today = businessToday(rateText('business_timezone', undefined, ''));
                     const inRange = (!pssStartDate && !pssEndDate) ||
                         ((!pssStartDate || today >= pssStartDate) && (!pssEndDate || today <= pssEndDate));
                     if (inRange) {

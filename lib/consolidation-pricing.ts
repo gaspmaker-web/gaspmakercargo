@@ -1,3 +1,5 @@
+import { businessToday } from '@/lib/business-date';
+
 // lib/consolidation-pricing.ts
 // Precio de consolidaciones AÉREAS y MARÍTIMAS. Función pura: no toca la base de datos.
 // TODO sale de tenant_rates (lo que devuelve getTenantRates). No hay valores de respaldo:
@@ -190,7 +192,7 @@ export function calcAirPrice(input: AirPriceInput): AirPriceOutcome {
 
   // --- PSS (recargo de temporada), solo dentro de su ventana de fechas ---
   if (pssActive === 1 && pssPct > 0) {
-    const today = input.today || new Date().toISOString().split('T')[0];
+        const today = input.today || businessToday(input.timeZone);
     const inRange =
       (!pssStart && !pssEnd) ||
       ((!pssStart || today >= pssStart) && (!pssEnd || today <= pssEnd));
