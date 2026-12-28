@@ -1090,7 +1090,6 @@ const internationalCountries = Array.from(new Set(
             </div>
           </div>
         )}
-
         {/* TAB: API KEYS */}
         {activeTab === 'apis' && (
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -1101,18 +1100,28 @@ const internationalCountries = Array.from(new Set(
                 { key: 'easypost_api_key', label: 'EasyPost API Key', placeholder: 'EZTKxxxxxxx...' },
                 { key: 'stripe_publishable_key', label: 'Stripe Publishable Key', placeholder: 'pk_live_...' },
                 { key: 'stripe_secret_key', label: 'Stripe Secret Key', placeholder: 'sk_live_...' },
-              ].map(({ key, label, placeholder }) => (
-                <div key={key}>
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">{label}</label>
-                  <input
-                    type="password"
-                    placeholder={placeholder}
-                    value={apiKeys[key as keyof ApiKeys] || ''}
-                    onChange={e => setApiKeys(prev => ({ ...prev, [key]: e.target.value }))}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono"
-                  />
-                </div>
-              ))}
+              ].map(({ key, label, placeholder }) => {
+                const current = apiKeys[key as keyof ApiKeys] || '';
+                const isSavedSecret = current.startsWith('****');
+                return (
+                  <div key={key}>
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1 block">{label}</label>
+                    <input
+                      type="password"
+                      placeholder={placeholder}
+                      value={current}
+                      onChange={e => setApiKeys(prev => ({ ...prev, [key]: e.target.value }))}
+                      onFocus={() => { if (isSavedSecret) setApiKeys(prev => ({ ...prev, [key]: '' })); }}
+                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono"
+                    />
+                    {isSavedSecret && (
+                      <p className="text-xs text-gray-400 mt-1">
+                        Saved key ending in {current.slice(-4)}. Click the field to replace it.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

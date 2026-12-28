@@ -39,7 +39,17 @@ const mailboxPriceIds = {
   stripe_mailbox_premium_price_id: tenantFull?.stripe_mailbox_premium_price_id || '',
 };
 
-return NextResponse.json({ rates, apiKeys: tenantFull, mailboxPriceIds });
+// Las claves secretas nunca salen completas: solo un indicador con los últimos 4 caracteres.
+const maskKey = (v?: string | null) => (v ? `****${v.slice(-4)}` : '');
+return NextResponse.json({
+  rates,
+  apiKeys: {
+    easypost_api_key: maskKey(tenantFull?.easypost_api_key),
+    stripe_publishable_key: tenantFull?.stripe_publishable_key || '',
+    stripe_secret_key: maskKey(tenantFull?.stripe_secret_key),
+  },
+  mailboxPriceIds,
+});
 
   } catch (error) {
     console.error('Error loading rates:', error);
@@ -97,14 +107,16 @@ export async function POST(req: NextRequest) {
   }, { timeout: 30000 });
 }
 
-// Actualizar API keys si vienen
+// Actualizar API keys si vienen. Las secretas solo se reemplazan si el admin escribe una nueva:
+// vacío o enmascarado (****) significa "conservar la actual".
 if (apiKeys) {
+  const isNewSecret = (v: unknown) => typeof v === 'string' && v.trim() !== '' && !v.startsWith('****');
   await prisma.tenant.update({
     where: { id: tenant.id },
     data: {
-      ...(apiKeys.easypost_api_key !== undefined && { easypost_api_key: apiKeys.easypost_api_key }),
+      ...(isNewSecret(apiKeys.easypost_api_key) && { easypost_api_key: apiKeys.easypost_api_key.trim() }),
       ...(apiKeys.stripe_publishable_key !== undefined && { stripe_publishable_key: apiKeys.stripe_publishable_key }),
-      ...(apiKeys.stripe_secret_key !== undefined && { stripe_secret_key: apiKeys.stripe_secret_key }),
+      ...(isNewSecret(apiKeys.stripe_secret_key) && { stripe_secret_key: apiKeys.stripe_secret_key.trim() }),
     }
   });
 }
@@ -133,7 +145,6 @@ if (mailboxPriceIds) {
     return NextResponse.json({ error: 'Error interno' }, { status: 500 });
   }
 }
-
 // DELETE — eliminar una tarifa por país
 export async function DELETE(req: NextRequest) {
   const session = await auth();
@@ -146,15 +157,20 @@ export async function DELETE(req: NextRequest) {
     const tenant = await getTenant();
     if (!tenant) return NextResponse.json({ error: 'Tenant no encontrado' }, { status: 404 });
 
-  const { concept, countryCode } = await req.json();
+    const { concept, countryCode } = await req.json();
 
-await prisma.tenantRate.deleteMany({
-  where: {
-    tenantId: tenant.id,
-    ...(concept ? { concept } : {}),
-    countryCode: countryCode ?? null,
-  }
-});
+    // Sin concepto ni país, el filtro borraría todas las tarifas globales. Se exige al menos uno.
+    if (!concept && !countryCode) {
+      return NextResponse.json({ error: 'concept or countryCode is required' }, { status: 400 });
+    }
+
+    await prisma.tenantRate.deleteMany({
+      where: {
+        tenantId: tenant.id,
+        ...(concept ? { concept } : {}),
+        countryCode: countryCode ?? null,
+      }
+    });
     await invalidateTenantRatesCache(tenant.id);
 
     return NextResponse.json({ ok: true });
