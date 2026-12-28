@@ -220,26 +220,14 @@ if (res.ok && data.rates) {
         delete next[bill.id]; 
         return next; 
     });
-    // 🚢 Para Ocean, sumar containerFee al precio de cada rate
-const isOceanBillRate = bill.serviceType === 'OCEAN_CONSOLIDATION';
-const extraChargesObj = typeof bill.extraCharges === 'string' 
-    ? JSON.parse(bill.extraCharges) 
-    : (bill.extraCharges || {});
-// 🔥 Air y Ocean: siempre leer containerFee si existe
-const containerFeeAmount = parseFloat(extraChargesObj.containerFee) || 0;
+    // 🚢 El containerFee NO se suma al precio de la tarifa: se muestra y se
+    // suma una sola vez como línea propia (containerFeeSubtotal) en el resumen.
+    const isOceanBillRate = bill.serviceType === 'OCEAN_CONSOLIDATION';
 
-const processed = data.rates.map((r: Rate) => {
-    // 🚢 Solo sumar containerFee a rates marítimas, no aéreas
-    const isMaritimeRate = r.id?.includes('OCEAN') || 
-                           r.service?.toLowerCase().includes('maritime') ||
-                           r.service?.toLowerCase().includes('marítim');
- const extraFee = (isOceanBillRate && isMaritimeRate) ? containerFeeAmount : 0;
-    return { 
-        ...r, 
-        price: r.price + extraFee,
-        logo: getCarrierLogo(r.carrier) 
-    };
-});
+    const processed = data.rates.map((r: Rate) => ({
+        ...r,
+        logo: getCarrierLogo(r.carrier)
+    }));
    // 🔥 ENTERPRISE: Si es OCEAN_CONSOLIDATION → solo mostrar rates marítimos
     const filteredRates = isOceanBillRate 
         ? processed.filter((r: Rate) => 
