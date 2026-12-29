@@ -18,10 +18,10 @@ export async function POST(req: Request) {
       const val = tenantRates[key] ?? fallback;
       return Number(val);
     };
-    const rateText = (concept: string, countryCode?: string, fallback: string = ''): string => {
-      const key = countryCode ? `${concept}__${countryCode}` : concept;
+      const rateText = (concept: string, countryCode?: string, fallback: string = ''): string => {
+      const key = countryCode ? `${concept}__${countryCode}__text` : `${concept}__text`;
       const val = tenantRates[key];
-      return val !== undefined && val !== null ? String(val) : fallback;
+      return typeof val === 'string' ? val : fallback;
     };
 
     const session = await auth();
