@@ -6,13 +6,14 @@ import { Search, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount || 0);
 
-const formatDate = (date: string) =>
-  new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(date));
+const formatDate = (date: string, timeZone: string, withTime = false) =>
+  new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: 'short', year: 'numeric', timeZone, ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) }).format(new Date(date));
 
 interface Transaction {
   id: string;
   type: string;
   date: string;
+  paidAt?: string | null;
   amount: number;
   debt: number;
   status: string;
@@ -28,6 +29,7 @@ export default function FinanzasTable({ grandTotal }: FinanzasTableProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [totals, setTotals] = useState({ carga: 0, pickups: 0, buzon: 0, deuda: 0 });
   const [loading, setLoading] = useState(true);
+  const [timeZone, setTimeZone] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -49,6 +51,7 @@ export default function FinanzasTable({ grandTotal }: FinanzasTableProps) {
       setTransactions(data.transactions || []);
       setTotalPages(data.totalPages || 1);
       setTotal(data.total || 0);
+      setTimeZone(data.timeZone || '');
       setTotals(data.totals || { carga: 0, pickups: 0, buzon: 0, deuda: 0 });
     } catch (error) {
       console.error('Error:', error);
@@ -175,7 +178,8 @@ return (
              <th className="px-6 py-4">ID / Tracking</th>
              <th className="px-6 py-4">Client</th>
              <th className="px-6 py-4">Concept</th>
-             <th className="px-6 py-4">Date</th>
+             <th className="px-6 py-4">Created</th>
+             <th className="px-6 py-4">Paid on</th>
              <th className="px-6 py-4">Paid</th>
              <th className="px-6 py-4">Debt</th>
              <th className="px-6 py-4">Status</th>
@@ -183,9 +187,9 @@ return (
           </thead>
           <tbody className="divide-y divide-gray-50 text-sm">
             {loading ? (
-              <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-400">Loading...</td></tr>
+              <tr><td colSpan={8} className="px-6 py-8 text-center text-gray-400">Loading...</td></tr>
             ) : transactions.length === 0 ? (
-              <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-400">No results</td></tr>
+              <tr><td colSpan={8} className="px-6 py-8 text-center text-gray-400">No results</td></tr>
             ) : (
               transactions.map((tx, i) => (
                 <tr key={`${tx.id}-${i}`} className="hover:bg-gray-50/50 transition-colors">
@@ -201,7 +205,8 @@ return (
                       )}
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-gray-500 text-xs">{formatDate(tx.date)}</td>
+                  <td className="px-6 py-4 text-gray-500 text-xs">{formatDate(tx.date, timeZone)}</td>
+                  <td className="px-6 py-4 text-gray-500 text-xs">{tx.paidAt ? formatDate(tx.paidAt, timeZone, true) : '—'}</td>
                   <td className="px-6 py-4 font-bold text-green-600">{formatCurrency(tx.amount)}</td>
                   <td className="px-6 py-4 font-bold">
                     {tx.debt > 0 ? (

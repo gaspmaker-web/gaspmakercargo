@@ -68,11 +68,18 @@ const tenantIdForRates = await getTenantId(tenantSlug);
 const storageRate = tenantIdForRates ? (await getTenantRate(tenantIdForRates, 'storage_per_cuft_per_month')) ?? 2.25 : 2.25;
 const storageFreeDays = tenantIdForRates ? (await getTenantRate(tenantIdForRates, 'storage_free_days')) ?? 30 : 30;
 
-  const all = [
+  const { getTenantRates } = await import('@/lib/tenant-rates');
+    const ratesForTz = tenantIdForRates ? await getTenantRates(tenantIdForRates) : {};
+    const timeZone = String(ratesForTz['business_timezone__text'] || '');
+    if (!timeZone) {
+      return NextResponse.json({ error: 'Missing rate: business_timezone' }, { status: 500 });
+    }
+    const all = [
     ...packages.map(p => ({
         id: p.gmcTrackingNumber,
         type: 'Paquete',
         date: p.createdAt,
+        paidAt: null,
         amount: p.shippingTotalPaid || 0,
         debt: (() => {
           const msPerDay = 1000 * 60 * 60 * 24;
@@ -95,6 +102,7 @@ const storageFreeDays = tenantIdForRates ? (await getTenantRate(tenantIdForRates
         id: c.gmcShipmentNumber,
         type: 'Consolidación',
         date: c.createdAt,
+        paidAt: c.paidAt,
         amount: c.totalAmount || 0,
         debt: 0,
         status: c.status,
@@ -105,6 +113,7 @@ const storageFreeDays = tenantIdForRates ? (await getTenantRate(tenantIdForRates
         id: pk.id.substring(0, 8).toUpperCase(),
         type: (pk.serviceType === 'STORAGE' || pk.serviceType === 'STORAGE_FEE') ? 'Storage Fee' : 'Pickup',
         date: pk.createdAt,
+        paidAt: null,
         amount: pk.totalPaid || 0,
         debt: Math.max(0, (pk.subtotal || 0) - (pk.totalPaid || 0)),
         status: pk.status,
@@ -115,6 +124,7 @@ const storageFreeDays = tenantIdForRates ? (await getTenantRate(tenantIdForRates
         id: tx.stripePaymentId ? `STRIPE-${tx.stripePaymentId.substring(0, 8)}` : `TX-${tx.id.substring(0, 6).toUpperCase()}`,
         type: 'Buzón Virtual',
         date: tx.createdAt,
+        paidAt: null,
         amount: tx.amount,
         debt: 0,
         status: tx.status,
@@ -133,7 +143,8 @@ const storageFreeDays = tenantIdForRates ? (await getTenantRate(tenantIdForRates
     const totalDeuda = all.reduce((s, t) => s + t.debt, 0);
 
     return NextResponse.json({ 
-      transactions: paginated, 
+      transactions: paginated,
+      timeZone, 
       total,
       page,
       totalPages: Math.ceil(total / limit),
