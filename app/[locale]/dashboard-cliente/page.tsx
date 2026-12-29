@@ -78,7 +78,7 @@ export default async function DashboardPage({ params: { locale } }: Props) {
   const session = await auth();
 
   if (!session?.user) {
-    redirect('/login-cliente');
+    redirect(`/api/session/clear?locale=${locale}`);
   }
 
   const mailboxSubscription = await prisma.mailboxSubscription.findUnique({

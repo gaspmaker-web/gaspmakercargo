@@ -40,9 +40,10 @@ export const { handlers, signIn, signOut, auth } = (NextAuth as any)({
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id as string },
-            select: { id: true }
+            select: { id: true, role: true }
           });
-          if (!dbUser) return null as any;
+          // Cuenta inexistente o eliminada (anonimizada): la sesión deja de ser válida.
+          if (!dbUser || dbUser.role === 'DELETED') return null as any;
         } catch (e) {
           console.error('JWT user check error:', e);
         }
