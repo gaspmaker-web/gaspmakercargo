@@ -3,7 +3,7 @@ import { getMobileUser } from '@/lib/getMobileUser';
 import { getTenantStripe } from '@/lib/stripe';
 import { deleteStoredFile } from '@/lib/delete-stored-file';
 import {
-  DELETABLE_ROLES, BLOCKING_STATUSES, ANONYMIZED_NAME, DELETED_ROLE, deletedEmail,
+  DELETABLE_ROLES, BLOCKING_STATUSES, ANONYMIZED_NAME, DELETED_ROLE, deletedEmail, mailboxRetentionEnd,
 } from '@/lib/account-deletion';
 
 export const dynamic = 'force-dynamic';
@@ -24,10 +24,13 @@ export async function POST(req: Request) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: {
-        id: true, role: true, password: true, stripeCustomerId: true,
-        b2bAccount: { select: { creditUsed: true } },
+        id: true, role: true, password: true, stripeCustomerId: true, image: true,
+        b2bAccount: { select: { creditUsed: true, logoUrl: true } },
         mailboxSubscription: {
-          select: { status: true, uspsForm1583Url: true, primaryIdUrl: true, secondaryIdUrl: true },
+          select: {
+            status: true, updatedAt: true, uspsForm1583Url: true, primaryIdUrl: true, secondaryIdUrl: true,
+            additionalRecipients: { select: { uspsForm1583Url: true, primaryIdUrl: true, secondaryIdUrl: true } },
+          },
         },
       },
     });
@@ -69,10 +72,24 @@ export async function POST(req: Request) {
       where: { driverId: userId },
       select: { vehiclePhotoUrl: true, insuranceUrl: true, driverLicenseUrl: true, driverLicenseBackUrl: true },
     });
+    const mailItems = await prisma.mailItem.findMany({
+      where: { userId },
+      select: { envelopeImageUrl: true, scannedDocUrl: true },
+    });
+    // Buzón: los documentos USPS se conservan el plazo de lib/account-deletion.ts tras el cierre.
+    // Si el plazo sigue abierto se dejan intactos y los borra /api/cron/purge-mailbox-records.
+    const sub = user.mailboxSubscription;
+    const retainUntil = sub ? mailboxRetentionEnd(sub.status, sub.updatedAt) : null;
+    const keepMailboxFiles = !!retainUntil && retainUntil > new Date();
+    const mailboxFileUrls: (string | null | undefined)[] = keepMailboxFiles || !sub ? [] : [
+      sub.uspsForm1583Url, sub.primaryIdUrl, sub.secondaryIdUrl,
+      ...sub.additionalRecipients.flatMap(x => [x.uspsForm1583Url, x.primaryIdUrl, x.secondaryIdUrl]),
+    ];
     const fileUrls: (string | null | undefined)[] = [
-      user.mailboxSubscription?.uspsForm1583Url,
-      user.mailboxSubscription?.primaryIdUrl,
-      user.mailboxSubscription?.secondaryIdUrl,
+      user.image,
+      user.b2bAccount?.logoUrl,
+      ...mailboxFileUrls,
+      ...mailItems.flatMap(m => [m.envelopeImageUrl, m.scannedDocUrl]),
       ...vehicles.flatMap(v => [v.vehiclePhotoUrl, v.insuranceUrl, v.driverLicenseUrl, v.driverLicenseBackUrl]),
     ];
     const stripeCustomerId = user.stripeCustomerId;
@@ -84,9 +101,19 @@ export async function POST(req: Request) {
       prisma.notification.deleteMany({ where: { userId } }),
       prisma.driverSession.deleteMany({ where: { driverId: userId } }),
       prisma.driverVehicle.deleteMany({ where: { driverId: userId } }),
-      prisma.mailboxSubscription.updateMany({
+      ...(keepMailboxFiles ? [] : [
+        prisma.mailboxSubscription.updateMany({
+          where: { userId },
+          data: { uspsForm1583Url: null, primaryIdUrl: null, secondaryIdUrl: null },
+        }),
+        prisma.additionalRecipient.updateMany({
+          where: { subscription: { userId } },
+          data: { fullName: ANONYMIZED_NAME, email: null, uspsForm1583Url: null, primaryIdUrl: null, secondaryIdUrl: null },
+        }),
+      ]),
+      prisma.mailItem.updateMany({
         where: { userId },
-        data: { uspsForm1583Url: null, primaryIdUrl: null, secondaryIdUrl: null },
+        data: { envelopeImageUrl: '', scannedDocUrl: null, senderName: null },
       }),
       prisma.b2BAccount.updateMany({
         where: { userId },

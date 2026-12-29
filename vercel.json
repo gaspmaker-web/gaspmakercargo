@@ -5,6 +5,10 @@
       "schedule": "0 6 * * *"
     },
     {
+      "path": "/api/cron/purge-mailbox-records",
+      "schedule": "30 6 * * *"
+    },
+    {
       "path": "/api/cron/sync-facebook-leads",
       "schedule": "0 * * * *"
     },

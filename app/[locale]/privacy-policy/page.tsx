@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Eye, Database, Globe, Shield, Mail, FileText, MessageSquare, MapPin } from 'lucide-react';
+import { Lock, Eye, Database, Globe, Shield, Mail, FileText, MessageSquare, MapPin, Trash2, UserCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 
@@ -70,6 +70,7 @@ export default function PrivacyPolicyPage({ searchParams }: { searchParams: { fr
                     <li><strong>{t('s1_li1_label')}</strong> {t('s1_li1_text')}</li>
                     <li><strong>{t('s1_li2_label')}</strong> {t('s1_li2_text')}</li>
                     <li><strong>{t('s1_li3_label')}</strong> {t('s1_li3_text')}</li>
+                    <li><strong>{t('s1_li4_label')}</strong> {t('s1_li4_text')}</li>
                 </ul>
             </Section>
 
@@ -108,6 +109,8 @@ export default function PrivacyPolicyPage({ searchParams }: { searchParams: { fr
                     <li><strong>{t('s4_li1_label')}</strong> {t('s4_li1_text')}</li>
                     <li><strong>{t('s4_li2_label')}</strong> {t('s4_li2_text')}</li>
                     <li><strong>{t('s4_li3_label')}</strong> {t('s4_li3_text')}</li>
+                    <li><strong>{t('s4_li4_label')}</strong> {t('s4_li4_text')}</li>
+                    <li><strong>{t('s4_li5_label')}</strong> {t('s4_li5_text')}</li>
                 </ul>
             </Section>
 
@@ -134,14 +137,43 @@ export default function PrivacyPolicyPage({ searchParams }: { searchParams: { fr
     <p>{t('s6_text')}</p>
 </Section>
 
-                  {/* CONTACT */}
+                  {/* 7. ACCOUNT DELETION AND RETENTION */}
+            <Section
+                icon={<Trash2 size={24} className="text-red-600"/>}
+                title={t('s_delete_title')}
+            >
+                <p>{t('s_delete_text')}</p>
+                <ul className="list-disc pl-5 mt-3 space-y-2 text-gray-600 text-sm">
+                    <li>{t('s_delete_li1')}</li>
+                    <li>{t('s_delete_li2')}</li>
+                    <li>{t('s_delete_li3')}</li>
+                    <li>{t('s_delete_li4')}</li>
+                    <li>{t('s_delete_li5')}</li>
+                </ul>
+            </Section>
+
+            {/* 8. RIGHTS AND CHOICES */}
+            <Section
+                icon={<UserCheck size={24} className="text-indigo-600"/>}
+                title={t('s_rights_title')}
+            >
+                <p>{t('s_rights_text')}</p>
+                <ul className="list-disc pl-5 mt-3 space-y-2 text-gray-600 text-sm">
+                    <li>{t('s_rights_li1')}</li>
+                    <li>{t('s_rights_li2')}</li>
+                    <li>{t('s_rights_li3')}</li>
+                    <li>{t('s_rights_li4')}</li>
+                </ul>
+            </Section>
+
+            {/* CONTACT */}
              <Section 
                 icon={<Mail size={24} className="text-teal-600"/>}
                 title={t('s7_title')}
             >
                 <p>{t('s7_intro')}</p>
                 <div className="mt-4 bg-gray-50 p-4 rounded-lg flex flex-col gap-2">
-                    <p className="text-sm font-bold text-gray-800">GaspMakerLLC</p>
+                    <p className="text-sm font-bold text-gray-800">{t('company_name')}</p>
                     <p className="text-sm text-gray-600">1861 NW 22nd St, Miami, FL 33142</p>
                     <a href="mailto:support@gaspmakercargo.com" className="text-sm text-blue-600 hover:underline">support@gaspmakercargo.com</a>
                     <a href="tel:+17862820763" className="text-sm text-blue-600 hover:underline">+1 786 282 0763</a>
