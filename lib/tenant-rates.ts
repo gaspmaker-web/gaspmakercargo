@@ -3,6 +3,7 @@
 // Todos los archivos llaman esta función en vez de valores hardcodeados
 
 import prisma from '@/lib/prisma';
+import { nsKey } from '@/lib/cache-namespace';
 import { Redis } from '@upstash/redis';
 
 const redis = new Redis({
@@ -18,9 +19,14 @@ const CACHE_TTL = 300; // 5 minutos
 export async function getTenantRates(tenantId: string): Promise<Record<string, number | string>> {
   try {
     // 1. Buscar en cache
-    const cacheKey = `rates:${tenantId}`;
-    const cached = await redis.get<Record<string, number | string>>(cacheKey);
-    if (cached) return cached;
+    const cacheKey = nsKey(`rates:${tenantId}`);
+    let cached: Record<string, number | string> | null = null;
+    try {
+      cached = await redis.get<Record<string, number | string>>(cacheKey);
+    } catch (error) {
+      console.error('Redis get (tarifas) falló, se lee de la BD:', error);
+    }
+    if (cached && Object.keys(cached).length > 0) return cached;
 
     // 2. Buscar en BD
     const rates = await prisma.tenantRate.findMany({
@@ -42,7 +48,13 @@ export async function getTenantRates(tenantId: string): Promise<Record<string, n
     });
 
     // 4. Guardar en cache
-    await redis.set(cacheKey, ratesMap, { ex: CACHE_TTL });
+    if (Object.keys(ratesMap).length > 0) {
+      try {
+        await redis.set(cacheKey, ratesMap, { ex: CACHE_TTL });
+      } catch (error) {
+        console.error('Redis set (tarifas) falló:', error);
+      }
+    }
 
     return ratesMap;
   } catch (error) {
@@ -93,7 +105,7 @@ export async function getTenantTextRate(
 // ==========================================
 export async function invalidateTenantRatesCache(tenantId: string): Promise<void> {
   try {
-    await redis.del(`rates:${tenantId}`);
+    await redis.del(nsKey(`rates:${tenantId}`));
   } catch (error) {
     console.error('Error invalidating rates cache:', error);
   }

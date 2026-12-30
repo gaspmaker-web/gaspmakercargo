@@ -1,9 +1,11 @@
 // lib/tenant-cache.ts
 // 🏢 CARGOOS: Tenant cache con Upstash Redis
-// Evita queries a Supabase en cada request
+// Evita queries a Supabase en cada request. Las claves llevan el id de la base
+// de datos, así desarrollo y producción no se pisan aunque compartan Redis.
 
 import { Redis } from '@upstash/redis';
 import prisma from '@/lib/prisma';
+import { nsKey } from '@/lib/cache-namespace';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL!,
@@ -13,30 +15,32 @@ const redis = new Redis({
 const CACHE_TTL = 300; // 5 minutos
 
 export async function getTenantId(slug: string): Promise<string | null> {
-  try {
-    // 1. Buscar en cache
-    const cached = await redis.get<string>(`tenant:${slug}`);
-    if (cached) return cached;
+  const key = nsKey(`tenant:${slug}`);
 
-    // 2. Buscar en BD
+  // 1. Cache. Si Redis falla se sigue con la base de datos, nunca con un id escrito a mano.
+  try {
+    const cached = await redis.get<string>(key);
+    if (cached) return cached;
+  } catch (error) {
+    console.error('Error leyendo el cache del tenant:', error);
+  }
+
+  // 2. Base de datos
+  try {
     const tenant = await prisma.tenant.findFirst({
       where: { slug },
       select: { id: true },
     });
-
     if (!tenant) return null;
 
-    // 3. Guardar en cache con TTL
-    await redis.set(`tenant:${slug}`, tenant.id, { ex: CACHE_TTL });
-
+    try {
+      await redis.set(key, tenant.id, { ex: CACHE_TTL });
+    } catch (error) {
+      console.error('Error guardando el cache del tenant:', error);
+    }
     return tenant.id;
   } catch (error) {
-    console.error('Error en tenant cache:', error);
-    // Fallback hardcoded si Redis falla
-    const FALLBACK: Record<string, string> = {
-      'gaspmaker': '654f5866-247c-4463-b7c7-5e4400c17bc2',
-      'cargoos': '9ce9bad5-54fc-4cd7-9e3d-446ab395336b',
-    };
-    return FALLBACK[slug] || null;
+    console.error('Error buscando el tenant en la base de datos:', error);
+    return null;
   }
 }
