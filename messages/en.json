@@ -1705,7 +1705,7 @@
     "deleted_6": "Your rewards wallet balance, which can't be refunded or transferred",
     "deleted_7": "Your scanned mail and its sender details",
     "retained_title": "Data we may retain",
-    "retained_1": "Shipment and payment records required by tax law (up to 7 years), no longer linked to your name, email or phone",
+    "retained_1": "Shipment and payment records required by tax law, no longer linked to your name, email or phone",
     "retained_2": "Fraud prevention and security logs",
     "retained_3": "Recipient and customs data of past shipments, as required by applicable shipping regulations",
     "retained_4": "Mailbox identity records (USPS Form 1583 and ID documents) for six months after your mailbox is closed, as USPS rules require; they are then deleted",
