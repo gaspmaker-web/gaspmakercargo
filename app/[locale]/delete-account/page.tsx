@@ -2,9 +2,10 @@ import { Trash2, Mail, Clock, Shield } from 'lucide-react'
 import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 
-export const metadata = {
-  title: 'Delete Account | Gasp Maker',
-  description: 'Request deletion of your Gasp Maker account and associated data.',
+export async function generateMetadata(props: any) {
+  const params = await props.params
+  const t = await getTranslations({ locale: params.locale, namespace: 'DeleteAccount' })
+  return { title: `${t('title')} | Gasp Maker`, description: t('desc') }
 }
 
 export default async function DeleteAccountPage(props: any) {
@@ -52,7 +53,7 @@ export default async function DeleteAccountPage(props: any) {
         <div className="bg-white rounded-2xl border border-gray-100 p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">{t('deleted_title')}</h2>
           <div className="space-y-2">
-            {['deleted_1','deleted_2','deleted_3','deleted_4','deleted_5','deleted_6'].map(key => (
+            {['deleted_1','deleted_2','deleted_3','deleted_4','deleted_5','deleted_6','deleted_7'].map(key => (
               <div key={key} className="flex items-center gap-2">
                 <div className="w-4 h-4 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
                   <Trash2 size={8} className="text-red-500" />
@@ -66,7 +67,7 @@ export default async function DeleteAccountPage(props: any) {
         <div className="bg-white rounded-2xl border border-gray-100 p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">{t('retained_title')}</h2>
           <div className="space-y-2">
-            {['retained_1','retained_2','retained_3'].map(key => (
+            {['retained_1','retained_2','retained_3','retained_4'].map(key => (
               <div key={key} className="flex items-center gap-2">
                 <div className="w-4 h-4 rounded-full bg-yellow-100 flex items-center justify-center flex-shrink-0">
                   <Clock size={8} className="text-yellow-600" />
