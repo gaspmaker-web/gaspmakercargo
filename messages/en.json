@@ -1197,6 +1197,7 @@
     "s_delete_li3": "What we may keep: shipment, payment, and invoice records (which can include recipient names and delivery addresses) are kept only as long as tax, accounting, and legal obligations require, and are no longer associated with your personal profile.",
     "s_delete_li4": "When deletion is not available: we cannot delete an account that has active shipments, pickups, or orders, an active mailbox, or an outstanding business balance. Complete or close these first, then try again.",
     "s_delete_li5": "Need help? Email support@gaspmakercargo.com and we will process your request.",
+    "s_delete_link": "How to delete your account",
     "s_rights_title": "8. Your Rights and Choices",
     "s_rights_text": "Depending on where you live, you may have the following rights over your personal information:",
     "s_rights_li1": "Access and correct: view and update your name, phone, and addresses in your profile, or ask us for a copy of your data.",

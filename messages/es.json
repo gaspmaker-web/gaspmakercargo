@@ -1219,6 +1219,7 @@
     "s_delete_li3": "Qué podemos conservar: los registros de envíos, pagos y facturas (que pueden incluir nombres y direcciones de destinatarios) se conservan solo el tiempo que exijan las obligaciones fiscales, contables y legales, y ya no quedan asociados a su perfil personal.",
     "s_delete_li4": "Cuándo no se puede eliminar: no podemos eliminar una cuenta con envíos, recogidas o pedidos activos, un buzón activo o un saldo comercial pendiente. Complételos o ciérrelos primero e inténtelo de nuevo.",
     "s_delete_li5": "¿Necesita ayuda? Escriba a support@gaspmakercargo.com y procesaremos su solicitud.",
+    "s_delete_link": "Cómo eliminar su cuenta",
     "s_rights_title": "8. Sus derechos y opciones",
     "s_rights_text": "Según dónde viva, puede tener los siguientes derechos sobre su información personal:",
     "s_rights_li1": "Acceder y corregir: consulte y actualice su nombre, teléfono y direcciones en su perfil, o pídanos una copia de sus datos.",

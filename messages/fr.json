@@ -1221,6 +1221,7 @@
     "s_delete_li3": "Ce que nous pouvons conserver : les enregistrements d'expéditions, de paiements et de factures (pouvant inclure les noms et adresses des destinataires) ne sont conservés que le temps exigé par les obligations fiscales, comptables et légales, et ne sont plus associés à votre profil personnel.",
     "s_delete_li4": "Quand la suppression est impossible : nous ne pouvons pas supprimer un compte ayant des expéditions, ramassages ou commandes en cours, une boîte postale active ou un solde professionnel impayé. Terminez-les ou clôturez-les d'abord, puis réessayez.",
     "s_delete_li5": "Besoin d'aide ? Écrivez à support@gaspmakercargo.com et nous traiterons votre demande.",
+    "s_delete_link": "Comment supprimer votre compte",
     "s_rights_title": "8. Vos droits et choix",
     "s_rights_text": "Selon votre lieu de résidence, vous pouvez disposer des droits suivants sur vos informations personnelles :",
     "s_rights_li1": "Accéder et corriger : consultez et mettez à jour votre nom, téléphone et adresses dans votre profil, ou demandez-nous une copie de vos données.",

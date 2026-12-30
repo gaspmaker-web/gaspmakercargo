@@ -1,6 +1,7 @@
 import React from 'react';
 import { Lock, Eye, Database, Globe, Shield, Mail, FileText, MessageSquare, MapPin, Trash2, UserCheck } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useTranslations, useLocale } from 'next-intl';
 
 
 export const metadata = {
@@ -10,6 +11,7 @@ export const metadata = {
 
 export default function PrivacyPolicyPage({ searchParams }: { searchParams: { from?: string } }) {
   const t = useTranslations('PrivacyPolicy')
+  const locale = useLocale()
   const fromDriver = searchParams?.from === 'driver'
 
   return (
@@ -150,6 +152,9 @@ export default function PrivacyPolicyPage({ searchParams }: { searchParams: { fr
                     <li>{t('s_delete_li4')}</li>
                     <li>{t('s_delete_li5')}</li>
                 </ul>
+                <p className="mt-4 text-sm">
+                    <Link href={`/${locale}/delete-account`} className="font-semibold text-indigo-700 underline">{t('s_delete_link')}</Link>
+                </p>
             </Section>
 
             {/* 8. RIGHTS AND CHOICES */}

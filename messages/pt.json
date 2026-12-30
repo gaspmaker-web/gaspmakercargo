@@ -1221,6 +1221,7 @@
     "s_delete_li3": "O que podemos manter: os registros de envios, pagamentos e faturas (que podem incluir nomes e endereços de destinatários) são mantidos apenas pelo tempo exigido por obrigações fiscais, contábeis e legais, e deixam de estar associados ao seu perfil pessoal.",
     "s_delete_li4": "Quando a exclusão não é possível: não podemos excluir uma conta com envios, coletas ou pedidos ativos, uma caixa postal ativa ou saldo comercial pendente. Conclua ou encerre esses itens primeiro e tente novamente.",
     "s_delete_li5": "Precisa de ajuda? Escreva para support@gaspmakercargo.com e processaremos sua solicitação.",
+    "s_delete_link": "Como excluir sua conta",
     "s_rights_title": "8. Seus direitos e escolhas",
     "s_rights_text": "Dependendo de onde você mora, você pode ter os seguintes direitos sobre suas informações pessoais:",
     "s_rights_li1": "Acessar e corrigir: veja e atualize seu nome, telefone e endereços no seu perfil, ou peça uma cópia dos seus dados.",
