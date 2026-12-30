@@ -7,11 +7,20 @@ export async function getMobileUser(req: Request): Promise<{ id: string; email: 
     const token = authHeader.slice(7);
     const secret = new TextEncoder().encode(process.env.NEXTAUTH_SECRET || 'secret');
     const { payload } = await jwtVerify(token, secret);
-    console.log('[getMobileUser] payload:', JSON.stringify(payload));
     if (!payload.id) return null;
-    return { id: payload.id as string, email: payload.email as string, name: payload.name as string, role: payload.role as string };
+
+    // The token is only proof of identity at login time. Re-check the account
+    // so deleted (anonymized) users cannot keep using an old token.
+    const prisma = (await import('@/lib/prisma')).default;
+    const user = await prisma.user.findUnique({
+      where: { id: payload.id as string },
+      select: { id: true, email: true, name: true, role: true },
+    });
+    if (!user || user.role === 'DELETED') return null;
+
+    return { id: user.id, email: user.email as string, name: user.name as string, role: user.role as string };
   } catch (e) {
-    console.error('[getMobileUser] JWT error:', e);
+    console.error('[getMobileUser] JWT error:', e instanceof Error ? e.message : 'unknown');
     return null;
   }
 }
