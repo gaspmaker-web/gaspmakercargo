@@ -43,7 +43,7 @@ const isDocument = (p: PickupPackageInput) =>
   (p.gmcTrackingNumber || '').startsWith('GMC-DOC-') ||
   p.description === 'Documento Físico (Enviado desde Buzón)';
 
-export function computePickupFees(packages: PickupPackageInput[], rates: Record<string, any>, now: Date = new Date()): FeesResult {
+export function computePickupFees(packages: PickupPackageInput[], rates: Record<string, any>, now: Date = new Date(), opts: { allowMissingWeight?: boolean } = {}): FeesResult {
   const missing = NUMERIC_RATES.filter(k => typeof rates?.[k] !== 'number' || !Number.isFinite(rates[k]));
   if (missing.length) {
     return { ok: false, code: 'MISSING_RATES', missing: [...missing], message: `Falta configurar en tarifas: ${missing.join(', ')}` };
@@ -56,7 +56,7 @@ export function computePickupFees(packages: PickupPackageInput[], rates: Record<
   const defH = rates['package_default_height_in'] as number;
 
   const noWeight = packages.filter(p => !isDocument(p) && !(Number(p.weightLbs) > 0)).map(p => p.id);
-  if (noWeight.length) {
+  if (noWeight.length && !opts.allowMissingWeight) {
     return { ok: false, code: 'WEIGHT_REQUIRED', packageIds: noWeight, message: 'Hay paquetes sin peso registrado; no se puede calcular el manejo' };
   }
 
@@ -88,7 +88,7 @@ export function computePickupFees(packages: PickupPackageInput[], rates: Record<
     }
 
     const w = Number(pkg.weightLbs) || 0;
-    const handlingFee = isDocument(pkg) ? 0 : (handlingFor(w) as number);
+    const handlingFee = isDocument(pkg) || (opts.allowMissingWeight && !(w > 0)) ? 0 : (handlingFor(w) as number);
 
     totalStorage += storageFee;
     totalHandling += handlingFee;

@@ -42,7 +42,7 @@ interface ClientDashboardProps {
   packages: PackageWithFees[]; 
   totalDebt: number; 
   pendingBillsCount?: number;
-  pendingBillsRaw?: (ConsolidatedShipment & { packages: Package[] })[];
+  clientSummary?: { totalDebt: number; hasDebt: boolean; blockedPackages: number; pendingConsolidationsCount: number; itemsPending: number } | null;
   inTransitCount?: number;
   enDestinoCount?: number;
   hasMailbox?: boolean;
@@ -56,7 +56,7 @@ export default function ClientDashboard({
     packages, 
     totalDebt, 
     pendingBillsCount = 0, 
-    pendingBillsRaw = [],
+    clientSummary = null,
     inTransitCount = 0,
     enDestinoCount = 0,
     hasMailbox = false,     
@@ -100,7 +100,9 @@ export default function ClientDashboard({
       p.status === 'EN_ALMACEN' || 
       p.status === 'RECEIVED' 
   );
-  const hasPendingAction = pendingBillsCount > 0;
+  // Con resumen del servidor: mismos tres estados que la app. Sin resumen: conteo de facturas.
+  const hasPendingAction = clientSummary ? clientSummary.hasDebt : pendingBillsCount > 0;
+  const hasToQuote = !!clientSummary && !clientSummary.hasDebt && clientSummary.pendingConsolidationsCount > 0;
 
   // ✈️ EVALUACIÓN AUTOMÁTICA PARA SERVICIO AÉREO
   const totalWeightInWarehouse = displayPackages.reduce((acc, p) => acc + (Number(p.weightLbs) || 0), 0);
@@ -674,12 +676,22 @@ const totalSelectedVolume = selectedPackagesData.reduce((acc, p) => acc + (Numbe
                             <CreditCard size={24} className="text-white/80 group-hover:text-white group-hover:scale-110 transition-transform"/>
                         </div>
                         <div className="mb-4">
-                            <p className="text-xs text-red-100 font-medium mb-0.5">{t('invoices')}</p>
-                            <h3 className="text-3xl md:text-4xl font-bold font-mono tracking-tight">{pendingBillsCount}</h3>
-                            <p className="text-xs text-white/80 mt-1 flex items-center gap-1"><FileText size={12}/> {t('statusPending')}</p>
+                            <p className="text-xs text-red-100 font-medium mb-0.5">{clientSummary ? t('balanceDue') : t('invoices')}</p>
+                            <h3 className="text-3xl md:text-4xl font-bold font-mono tracking-tight">{clientSummary ? `$${clientSummary.totalDebt.toFixed(2)}` : pendingBillsCount}</h3>
+                            <p className="text-xs text-white/80 mt-1 flex items-center gap-1"><FileText size={12}/> {clientSummary ? t('itemsPending', { count: clientSummary.itemsPending }) : t('statusPending')}</p>
                         </div>
                         <div className="flex items-center justify-between bg-white/10 rounded-xl p-2.5 backdrop-blur-sm group-hover:bg-white group-hover:text-red-600 transition-colors"><span className="font-bold text-sm pl-2">{t('btnPayNow')}</span><div className="bg-white text-red-600 p-1 rounded-lg group-hover:bg-red-600 group-hover:text-white transition-colors"><ChevronRight size={16} /></div></div>
                     </div>
+                </Link>
+            ) : hasToQuote ? (
+                <Link href="/dashboard-cliente/pagar-facturas" className="group relative w-full bg-gradient-to-br from-amber-600 to-amber-400 rounded-2xl p-4 md:p-5 text-white shadow-xl hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 overflow-hidden block">
+                    <div className="flex justify-between items-start mb-3">
+                        <div className="bg-amber-800/30 px-3 py-1 rounded-full border border-white/20 text-[10px] md:text-xs font-bold uppercase tracking-wide whitespace-nowrap">{t('statusPending')}</div>
+                        <FileText size={24} className="text-white/80" />
+                    </div>
+                    <h3 className="text-3xl md:text-4xl font-bold font-mono tracking-tight mb-1">{clientSummary!.pendingConsolidationsCount}</h3>
+                    <p className="text-xs text-white/90 mb-4">{t('consolidationsToQuote', { count: clientSummary!.pendingConsolidationsCount })}</p>
+                    <div className="flex items-center justify-between bg-white/10 rounded-xl p-2.5 group-hover:bg-white group-hover:text-amber-600 transition-colors"><span className="font-bold text-sm pl-2">{t('viewPending')}</span><ChevronRight size={16} /></div>
                 </Link>
             ) : (
                 <div className="w-full bg-white border border-green-100 rounded-2xl p-6 shadow-sm flex flex-col items-center justify-center text-center gap-3 py-8">

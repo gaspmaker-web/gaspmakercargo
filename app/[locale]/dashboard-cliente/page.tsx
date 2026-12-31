@@ -1,3 +1,4 @@
+import { buildClientSummary, DEBT_SHIPMENT_STATUSES } from '@/lib/client-summary';
 import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import prisma from '@/lib/prisma';
@@ -173,68 +174,13 @@ const normalizedPackages = allPackages.map(pkg => calculateFees(pkg, t));
 });
   
 
-  const pendingBills = await prisma.consolidatedShipment.findMany({
-    where: { 
-        userId: session.user.id, 
-        status: { in: ['PENDIENTE_PAGO', 'PENDIENTE', 'CREATED', 'EN_ALMACEN'] } 
-    },
-    include: { packages: true }
+  const pendingBillsCount = await prisma.consolidatedShipment.count({
+    where: { userId: session.user.id, status: { in: DEBT_SHIPMENT_STATUSES } },
   });
 
-  const totalDebt = pendingBills.reduce((acc, s) => {
-      let handlingFee = 0;
-
-      const gmcNumber = s.gmcShipmentNumber?.toUpperCase() || '';
-      const serviceType = s.serviceType?.toUpperCase() || '';
-      const courierService = s.courierService?.toLowerCase() || '';
-      const selectedCourier = s.selectedCourier?.toUpperCase() || ''; 
-
-      // 🚢 OCEAN: Solo suma si ya tiene totalAmount confirmado (cliente seleccionó courier)
-      const isOcean = serviceType === 'OCEAN_CONSOLIDATION';
-      const oceanHasFinalPrice = isOcean && (s.totalAmount || 0) > 0;
-      
-      let finalSubtotal = isOcean 
-          ? (oceanHasFinalPrice ? (s.totalAmount || 0) : 0)
-          : (s.subtotalAmount || s.totalAmount || 0);
-
-      const isIdPickup = gmcNumber.startsWith('PICKUP');
-      const isStorage = serviceType === 'STORAGE_FEE' || serviceType.includes('STORAGE');
-      const isDriverInvolved = courierService.includes('driver') || courierService.includes('chofer') || courierService.includes('domicilio');
-      
-      const isWarehousePickup = (
-          isIdPickup || 
-          serviceType === 'PICKUP' || 
-          selectedCourier === 'CLIENTE_RETIRO' ||
-          courierService.includes('cita') ||  
-          courierService.includes('tienda') || 
-          courierService.includes('bodega') || 
-          (courierService.includes('pickup') && !isDriverInvolved)
-      );
-
-      if (isStorage) {
-          handlingFee = 0; 
-      } else if (isWarehousePickup && !isDriverInvolved) {
-          let totalHandlingForPickup = 0;
-          if (s.packages && s.packages.length > 0) {
-              s.packages.forEach(pkg => {
-                  const p = pkg as any; 
-                  const weight = p.weightLbs || p.weight || p.peso || 1;
-                  if (weight <= 10) totalHandlingForPickup += 2.50;
-                  else if (weight <= 50) totalHandlingForPickup += 5.00;
-                  else if (weight <= 150) totalHandlingForPickup += 12.50;
-                  else totalHandlingForPickup += 30.00;
-              });
-          } else {
-              totalHandlingForPickup = 2.50;
-          }
-          finalSubtotal = 0;
-          handlingFee = totalHandlingForPickup;
-      } else {
-          handlingFee = 0;
-      }
-
-      return acc + (finalSubtotal + handlingFee);
-  }, 0);
+  // Resumen de deuda con las mismas reglas que la app, con tarifas de tenant_rates
+  const clientSummary = await buildClientSummary(session.user.id).catch((e: any) => ({ ok: false as const, message: String(e?.message || e) }));
+  if (!clientSummary.ok) console.error('[dashboard-cliente] resumen de deuda no disponible:', (clientSummary as any).message);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -243,9 +189,9 @@ const normalizedPackages = allPackages.map(pkg => calculateFees(pkg, t));
             <ClientDashboard
                 user={{...(session.user as any), countryCode: (defaultAddress?.countryCode || defaultAddress?.country || (dbUser as any)?.countryCode || '').toUpperCase() || undefined, isUSClient, miamiAddress: { address: locker.address || '1861 NW 22nd St', city: locker.city || 'Miami, FL 33142', country: locker.country || 'United States', phone: locker.phone || '786-282-0763' }}}
                 packages={activePackages}
-                totalDebt={totalDebt}
-                pendingBillsCount={pendingBills.length}
-                pendingBillsRaw={pendingBills} 
+                totalDebt={clientSummary.ok ? clientSummary.totalDebt : 0}
+                pendingBillsCount={pendingBillsCount}
+                clientSummary={clientSummary.ok ? clientSummary : null}
                 inTransitCount={inTransitCount}
                 enDestinoCount={enDestinoCount}
                 hasMailbox={hasMailbox}
