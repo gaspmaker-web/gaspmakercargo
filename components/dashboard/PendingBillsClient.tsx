@@ -1289,9 +1289,6 @@ containerFeeSubtotal += parseFloat(billExtraCharges.containerFee) || 0;  // ← 
     </div>
 )}
 
-{totals.insuranceSubtotal > 0 && (
-    <div className="flex justify-between text-blue-300"><span>+ Insurance (3%)</span><span>+${totals.insuranceSubtotal.toFixed(2)}</span></div>
-)}
                                     {totals.insuranceSubtotal > 0 && (
                                         <div className="flex justify-between text-blue-300"><span>+ Insurance (3%)</span><span>+${totals.insuranceSubtotal.toFixed(2)}</span></div>
                                     )}
