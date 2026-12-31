@@ -157,6 +157,20 @@ if (subscription) {
         }
       }
 
+      // -- DEUDA DE ALMACENAJE PAGADA DESDE LA WEB --
+      // Red de seguridad: si el cliente cierra el navegador después de pagar, el webhook libera los paquetes.
+      // Comparte la función con storage-debt/confirm y es idempotente por pago.
+      if (piType === 'WEB_STORAGE_DEBT_PAYMENT' && pi.metadata?.userId) {
+        try {
+          const { finalizeStorageDebtPayment } = await import('@/lib/storage-debt');
+          const done: any = await finalizeStorageDebtPayment(pi, 'webhook');
+          if (done.ok && done.created) console.log(`✅ Webhook registró el pago de almacenaje ${done.shipmentId} (${pi.id})`);
+          if (!done.ok) console.error(`❌ Webhook WEB_STORAGE_DEBT_PAYMENT ${pi.id}: ${done.message}`);
+        } catch (e: any) {
+          console.error(`❌ Webhook WEB_STORAGE_DEBT_PAYMENT falló para ${pi.id}:`, e.message);
+        }
+      }
+
       // ── PAGOS DESDE LA APP: COTIZACIÓN Y ENVÍO ───────────────────────
       // Red de seguridad: si el teléfono pierde la conexión después de pagar,
       // el webhook registra el pago. Usa el mismo reclamo atómico que las

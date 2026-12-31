@@ -1,3 +1,4 @@
+import StorageDebtSection from '@/components/dashboard/StorageDebtSection';
 import { auth } from '@/auth';
 import prisma from '@/lib/prisma';
 import { redirect } from 'next/navigation';
@@ -196,6 +197,7 @@ chargeConsolidationFee: (s as any).chargeConsolidationFee || false,
 
 return (
     <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8 font-montserrat">
+        <StorageDebtSection />
         <PendingBillsClient 
             bills={bills} 
             locale={locale} 

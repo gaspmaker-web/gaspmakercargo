@@ -57,7 +57,8 @@ export async function buildClientSummary(userId: string): Promise<ClientSummary>
     if (!fees.ok) return { ok: false, message: fees.message, missing: fees.missing };
     if (fees.totalStorage >= threshold) {
       blockedPackages += 1;
-      blockedFees += fees.totalStorage + fees.totalHandling;
+      // Solo el almacenaje: el manejo se cobra al retirar o enviar
+      blockedFees += fees.totalStorage;
     }
   }
 

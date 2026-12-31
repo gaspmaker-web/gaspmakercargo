@@ -128,7 +128,7 @@ export default function ClientDashboard({
   // --- LÓGICA DE SELECCIÓN ---
   const togglePackage = (id: string, isBlocked?: boolean) => {
       if (isBlocked) {
-          alert(t('alertBlocked')); 
+          router.push(`/${locale}/dashboard-cliente/pagar-facturas`); 
           return;
       }
 
@@ -295,6 +295,7 @@ const totalSelectedVolume = selectedPackagesData.reduce((acc, p) => acc + (Numbe
 
   const handlePackageAction = (e: React.MouseEvent, pkg: PackageWithFees) => {
       e.stopPropagation(); 
+      if (pkg.isBlocked) { router.push(`/${locale}/dashboard-cliente/pagar-facturas`); return; }
       router.push(`/dashboard-cliente/paquetes/${pkg.id}`);
   };
 
