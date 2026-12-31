@@ -1,3 +1,4 @@
+import { isLocalDeliveryZone } from '@/lib/local-delivery-zone';
 import { NextResponse } from 'next/server';
 import { getTenantEasyPost } from '@/lib/tenant-easypost';
 import { calculateAuraLocalDelivery, AuraBox } from '@/lib/aura-engine';
@@ -198,7 +199,7 @@ const rateText = (concept: string, countryCode?: string, fallback: string = ''):
     const easyPostCountryCode = isStThomas ? 'US' : targetCountryCode;
 
     // 🔥 DETECCIÓN FLORIDA (Miami / Broward)
-    const isFloridaLocal = easyPostCountryCode === 'US' && (rawStateInput === 'FL' || rawStateInput === 'FLORIDA' || rawZip.startsWith('33'));
+    const isFloridaLocal = isLocalDeliveryZone({ countryCode: easyPostCountryCode, state: rawStateInput, zip: rawZip });
 
     // ==========================================
     // 4. CANDADOS DE SERVICIO Y AUTOCORRECCIÓN INTELIGENTE

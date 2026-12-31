@@ -1,5 +1,6 @@
 import { getMobileUser } from '@/lib/getMobileUser';
 import { NextResponse } from "next/server";
+import { isLocalDeliveryZone, zoneInputFromAddress } from '@/lib/local-delivery-zone';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,9 @@ export async function GET(req: Request) {
         }
     }
 
-    return NextResponse.json({ addresses }, { status: 200 });
+    return NextResponse.json({
+      addresses: addresses.map((a: any) => ({ ...a, isLocal: isLocalDeliveryZone(zoneInputFromAddress(a)) })),
+    }, { status: 200 });
   } catch (error) {
     console.error("Error fetching addresses:", error);
     return NextResponse.json({ message: "Error interno" }, { status: 500 });
