@@ -17,9 +17,15 @@ export async function GET(req: Request) {
 
     const body: any = { packageIds: q.packageIds, lines: q.lines, total: q.total };
     if (new URL(req.url).searchParams.get('session') === '1' && q.total > 0) {
-      const dbUser: any = await prisma.user.findUnique({ where: { id: user.id }, select: { walletBalance: true } });
+      const dbUser: any = await prisma.user.findUnique({ where: { id: user.id }, select: { walletBalance: true, suiteNo: true } });
       body.walletBalance = Number(dbUser?.walletBalance || 0);
       body.customerSessionClientSecret = await ensureStripeCustomerSession(user.id);
+      body.suiteNo = dbUser?.suiteNo || null;
+      body.zellePhone = String(q.rates?.['zelle_phone__text'] || '').trim() || null;
+      body.zellePending = !!(await prisma.consolidatedShipment.findFirst({
+        where: { userId: user.id, serviceType: 'STORAGE_FEE', status: 'PENDIENTE_ZELLE' },
+        select: { id: true },
+      }));
     }
     return NextResponse.json(body);
   } catch (e: any) {

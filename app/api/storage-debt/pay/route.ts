@@ -1,3 +1,4 @@
+import prisma from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/getRequestUser';
 import { getTenantStripe } from '@/lib/tenant-stripe';
@@ -20,6 +21,11 @@ export async function POST(req: Request) {
     const q: any = await buildStorageDebtQuote(user.id);
     if (!q.ok) return fail(q.status, q.code, q.message, { missing: q.missing });
     if (!q.packageIds.length || q.total <= 0) return fail(409, 'NOTHING_TO_PAY', 'No hay deuda de almacenaje');
+    const pendingZelle = await prisma.consolidatedShipment.findFirst({
+      where: { userId: user.id, serviceType: 'STORAGE_FEE', status: 'PENDIENTE_ZELLE' },
+      select: { id: true },
+    });
+    if (pendingZelle) return fail(409, 'ZELLE_ALREADY_PENDING', 'Ya tienes un pago por Zelle pendiente de confirmación');
 
     const { computeDiscounts } = await import('@/lib/payment-discounts');
     const discounts = await computeDiscounts({

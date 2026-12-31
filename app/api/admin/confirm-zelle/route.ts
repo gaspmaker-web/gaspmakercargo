@@ -104,6 +104,26 @@ export async function POST(req: Request) {
       console.error('[confirm-zelle] no se pudo pasar el paquete suelto a despacho', consolidationId, e);
     }
 
+    // Deuda de almacenaje pagada por Zelle: se liberan los paquetes guardados al avisar el pago.
+    // consolidation se leyó antes de confirmar, así que aún trae la lista original.
+    if (consolidation.serviceType === 'STORAGE_FEE') {
+      try {
+        const ids: string[] = Array.isArray((consolidation.paymentBreakdown as any)?.storagePackageIds)
+          ? (consolidation.paymentBreakdown as any).storagePackageIds
+          : [];
+        if (ids.length) {
+          await prisma.package.updateMany({
+            where: { id: { in: ids }, userId: consolidation.userId },
+            data: { storageDebt: 0, storagePaidUntil: new Date() },
+          });
+        } else {
+          console.error('[confirm-zelle] STORAGE_FEE sin paquetes guardados', consolidationId);
+        }
+      } catch (e) {
+        console.error('[confirm-zelle] no se pudieron liberar los paquetes de la deuda', consolidationId, e);
+      }
+    }
+
     // Retiro en bodega pagado por Zelle: los paquetes pasan a esperar el retiro, igual que al pagar con tarjeta.
     // Solo toca paquetes que siguen en bodega; los retiros viejos (ya en PENDIENTE_RETIRO) no cambian.
     if (consolidation.serviceType === 'PICKUP') {

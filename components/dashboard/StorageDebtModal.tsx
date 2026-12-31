@@ -16,6 +16,9 @@ interface Quote {
   total: number;
   walletBalance: number;
   customerSessionClientSecret: string | null;
+  zellePhone: string | null;
+  suiteNo: string | null;
+  zellePending: boolean;
 }
 
 interface Preview { promoDiscount: number; walletUsed: number; feeAmount: number; finalAmount: number }
@@ -39,15 +42,17 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 
 export default function StorageDebtModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const t = useTranslations('Dashboard');
+  const tPb = useTranslations('PendingBills');
   const router = useRouter();
 
   const [quote, setQuote] = useState<Quote | null>(null);
   const [pv, setPv] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'card' | 'zelle'>('card');
   const [useWallet, setUseWallet] = useState(false);
   const [calc, setCalc] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<'card' | 'zelle' | null>(null);
   const [paidUnconfirmed, setPaidUnconfirmed] = useState(false);
   const startedRef = useRef(false);
 
@@ -80,14 +85,21 @@ export default function StorageDebtModal({ onClose, onDone }: { onClose: () => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const recompute = async (wallet: boolean): Promise<string | null> => {
+    if (!quote) return t('sdErrGeneric');
+    const p = await previewOf(quote.total, wallet);
+    if (!p.ok) return p.data?.message || t('sdErrGeneric');
+    setPv(p.data);
+    return null;
+  };
+
   const onToggleWallet = async () => {
     if (calc || !quote) return;
     const next = !useWallet;
     setCalc(true);
     setError(null);
-    const p = await previewOf(quote.total, next);
-    if (!p.ok) setError(p.data?.message || t('sdErrGeneric'));
-    else { setPv(p.data); setUseWallet(next); }
+    const err = await recompute(next);
+    if (err) setError(err); else setUseWallet(next);
     setCalc(false);
   };
 
@@ -114,10 +126,34 @@ export default function StorageDebtModal({ onClose, onDone }: { onClose: () => v
       // El dinero ya se cobró. Si la confirmación falla, el webhook libera los paquetes igual.
       const cf = await post('/api/storage-debt/confirm', { paymentIntentId: result.paymentIntent.id });
       if (!cf.ok) setPaidUnconfirmed(true);
-      setDone(true);
+      setDone('card');
       router.refresh();
     } catch {
       setError(t('sqPayErrGeneric'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendZelle = async () => {
+    if (!quote || !pv || busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const r = await post('/api/storage-debt/zelle', { useWallet, expectedAmount: pv.finalAmount });
+      if (!r.ok) {
+        if (r.data?.code === 'ZELLE_FAILED') {
+          setError(r.status === 409 ? tPb('zelleAmountChanged') : tPb('zelleError'));
+          if (r.status === 409) await recompute(useWallet);
+        } else {
+          setError(errMsg(r.data));
+        }
+        return;
+      }
+      setDone('zelle');
+      router.refresh();
+    } catch {
+      setError(tPb('zelleError'));
     } finally {
       setBusy(false);
     }
@@ -127,11 +163,12 @@ export default function StorageDebtModal({ onClose, onDone }: { onClose: () => v
 
   let body: React.ReactNode;
   if (done) {
+    const isZelle = done === 'zelle';
     body = (
       <div className="space-y-4 text-center py-4">
-        <CheckCircle className="mx-auto text-green-600" size={48} />
-        <p className="text-lg font-bold text-gray-900">{t('sdDoneTitle')}</p>
-        <p className="text-sm text-gray-600">{t('sdDoneDesc')}</p>
+        <CheckCircle className={`mx-auto ${isZelle ? 'text-purple-600' : 'text-green-600'}`} size={48} />
+        <p className="text-lg font-bold text-gray-900">{isZelle ? t('sqZelleDoneTitle') : t('sdDoneTitle')}</p>
+        <p className="text-sm text-gray-600">{isZelle ? t('sdZelleDoneDesc') : t('sdDoneDesc')}</p>
         {paidUnconfirmed && <p className="rounded-lg bg-yellow-50 border border-yellow-200 p-3 text-xs text-yellow-800">{t('sqPaidConfirmError')}</p>}
         <button type="button" onClick={onDone} className="w-full bg-gray-900 text-white py-3 rounded-xl font-bold text-sm">{t('sqClose')}</button>
       </div>
@@ -147,8 +184,16 @@ export default function StorageDebtModal({ onClose, onDone }: { onClose: () => v
         <button type="button" onClick={onClose} className="px-4 py-2 text-gray-600 font-bold text-sm hover:bg-gray-100 rounded-lg">{t('btnCancel')}</button>
       </div>
     );
+  } else if (quote.zellePending) {
+    body = (
+      <div className="space-y-4">
+        <p className="rounded-lg bg-purple-50 border border-purple-200 p-3 text-xs text-purple-800">{t('sdZellePendingNote')}</p>
+        <button type="button" onClick={onClose} className="w-full bg-gray-900 text-white py-3 rounded-xl font-bold text-sm">{t('sqClose')}</button>
+      </div>
+    );
   } else {
     const cents = Math.round(pv.finalAmount * 100);
+    const showZelle = !!quote.zellePhone;
     body = (
       <div className="space-y-5">
         <p className="text-xs text-gray-600">{t('sdNote')}</p>
@@ -183,26 +228,72 @@ export default function StorageDebtModal({ onClose, onDone }: { onClose: () => v
           </label>
         )}
 
-        {cents >= 50 ? (
-          <Elements
-            stripe={stripePromise}
-            options={{
-              mode: 'payment',
-              amount: cents,
-              currency: 'usd',
-              paymentMethodTypes: ['card'],
-              ...(quote.customerSessionClientSecret ? { customerSessionClientSecret: quote.customerSessionClientSecret, setupFutureUsage: 'on_session' as const } : {}),
-            }}
-          >
-            <StripeCardForm
-              label={t('sdPay', { amount: money(pv.finalAmount) })}
-              payingLabel={t('sqPaying')}
-              disabled={calc}
-              onSubmit={payCard}
-            />
-          </Elements>
-        ) : (
-          <p className="rounded-lg bg-yellow-50 border border-yellow-200 p-3 text-xs text-yellow-800">{t('sdErr_AMOUNT_TOO_LOW')}</p>
+        {showZelle && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setTab('card')}
+              className={`flex-1 py-2 rounded-lg text-sm font-bold border ${tab === 'card' ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 text-gray-600'}`}
+            >
+              {t('sqTabCard')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('zelle')}
+              className={`flex-1 py-2 rounded-lg text-sm font-bold border ${tab === 'zelle' ? 'border-[#6D1ED4] bg-[#6D1ED4] text-white' : 'border-gray-200 text-gray-600'}`}
+            >
+              {tPb('zelleBtn')}
+            </button>
+          </div>
+        )}
+
+        {tab === 'card' && (
+          cents >= 50 ? (
+            <Elements
+              stripe={stripePromise}
+              options={{
+                mode: 'payment',
+                amount: cents,
+                currency: 'usd',
+                paymentMethodTypes: ['card'],
+                ...(quote.customerSessionClientSecret ? { customerSessionClientSecret: quote.customerSessionClientSecret, setupFutureUsage: 'on_session' as const } : {}),
+              }}
+            >
+              <StripeCardForm
+                label={t('sdPay', { amount: money(pv.finalAmount) })}
+                payingLabel={t('sqPaying')}
+                disabled={calc}
+                onSubmit={payCard}
+              />
+            </Elements>
+          ) : (
+            <p className="rounded-lg bg-yellow-50 border border-yellow-200 p-3 text-xs text-yellow-800">{t('sdErr_AMOUNT_TOO_LOW')}</p>
+          )
+        )}
+
+        {tab === 'zelle' && showZelle && (
+          <div className="space-y-3">
+            <div className="bg-purple-50 rounded-xl p-4 text-center">
+              <p className="text-sm font-bold text-purple-800 mb-1">{tPb('zelleTitle')}</p>
+              <p className="text-xs text-gray-600 mb-2">{tPb('zelleDesc')}</p>
+              <p className="text-2xl font-bold text-purple-700">{money(pv.finalAmount)}</p>
+              <p className="text-sm text-gray-500 mt-1">{t('sqZelleTo')}</p>
+              <p className="text-xl font-bold text-gray-900">{quote.zellePhone}</p>
+              {quote.suiteNo && <p className="text-xs text-gray-500 mt-2">{t('sqZelleMemo', { suite: quote.suiteNo })}</p>}
+            </div>
+            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3">
+              <p className="text-xs text-yellow-700 font-medium">⚠️ {tPb('zelleWarning')}</p>
+            </div>
+            <button
+              type="button"
+              onClick={sendZelle}
+              disabled={busy || calc}
+              className="w-full py-3 bg-[#6D1ED4] text-white font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {busy && <Loader2 className="animate-spin" size={16} />}
+              {tPb('zelleSent')}
+            </button>
+          </div>
         )}
 
         <button type="button" onClick={close} disabled={busy} className="w-full py-2 text-gray-500 text-sm font-bold disabled:opacity-60">{t('btnCancel')}</button>
