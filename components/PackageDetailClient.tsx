@@ -551,7 +551,7 @@ export default function PackageDetailClient({
     <div className="min-h-screen bg-gray-50 pb-40 lg:pb-10 font-montserrat">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start pt-6">
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-3 w-full max-w-4xl mx-auto space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 relative overflow-hidden">
                 {/* 🔥 ALERTA VISUAL MULTILINGÜE 🔥 */}
@@ -637,7 +637,7 @@ export default function PackageDetailClient({
               )}
             </div>
 
-            <div className="bg-white border border-blue-200 rounded-xl overflow-hidden shadow-sm">
+            <div className="hidden bg-white border border-blue-200 rounded-xl overflow-hidden shadow-sm">
               <div className="bg-blue-50 p-5 border-b border-blue-100 flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div className="flex items-start gap-3 w-full sm:w-auto flex-1">
                   <div className="bg-white p-2 rounded-full shadow-sm text-blue-600 shrink-0"><MapPin size={24} /></div>
@@ -745,7 +745,7 @@ export default function PackageDetailClient({
             </div>
           </div>
 
-          <div className="hidden lg:block lg:col-span-1">
+          <div className="hidden">
             <div className="sticky top-6 rounded-2xl p-6 shadow-2xl text-white transition-all duration-500 animate-slideDown" style={{ backgroundColor: "#222b3c" }}>
               <h3 className="font-bold text-lg mb-6" style={{ color: "#EAD8B1" }}>{tPickup("summaryTitle")}</h3>
               {selectedRate ? (
@@ -908,7 +908,7 @@ export default function PackageDetailClient({
         </div>
 
         {selectedRate && (
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50">
+          <div className="hidden">
             <div className="absolute bottom-full left-0 right-0 h-10 bg-gradient-to-t from-gray-200/50 to-transparent pointer-events-none" />
             <div className="bg-[#222b3c] rounded-t-3xl shadow-[0_-5px_25px_rgba(0,0,0,0.2)] p-5 animate-slideUp text-white">
               <div className="flex justify-between items-center gap-4">

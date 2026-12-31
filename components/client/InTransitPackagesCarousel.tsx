@@ -59,6 +59,9 @@ if (upperStatus === 'SOLICITUD_CONSOLIDACION' || upperStatus === 'CONSOLIDATION_
     if (upperStatus === 'EN_PROCESO_CONSOLIDACION') {
         return tPage.has('enProcesoConsolidacion') ? tPage('enProcesoConsolidacion') : 'IN CONSOLIDATION';
     }
+    if (upperStatus === 'EN_PROCESO_ENVIO') {
+        return tPage.has('enProcesoEnvio') ? tPage('enProcesoEnvio') : status.replace(/_/g, ' ');
+    }
     if (upperStatus === 'DESPACHADO') {
         return tPage.has('despachado') ? tPage('despachado') : 'DISPATCHED';
     }

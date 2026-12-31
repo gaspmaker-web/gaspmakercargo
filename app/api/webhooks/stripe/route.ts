@@ -129,6 +129,34 @@ if (subscription) {
         }
       }
 
+      // ── PAGO WEB DE UN PAQUETE SUELTO ────────────────────────────────
+      // Red de seguridad: si el cliente cierra el navegador después de pagar, el webhook
+      // crea el envío. Comparte la función con confirm-single y es idempotente por pago.
+      if (piType === 'SINGLE_SHIPMENT_PAYMENT' && pi.metadata?.userId) {
+        try {
+          const { finalizeSingleShipmentPayment } = await import('@/lib/single-shipment-payment');
+          const done: any = await finalizeSingleShipmentPayment(pi, 'webhook');
+          if (done.ok && done.created) console.log(`✅ Webhook creó el envío ${done.shipmentId} (${pi.id})`);
+          if (!done.ok) console.error(`❌ Webhook SINGLE_SHIPMENT_PAYMENT ${pi.id}: ${done.message}`);
+        } catch (e: any) {
+          console.error(`❌ Webhook SINGLE_SHIPMENT_PAYMENT falló para ${pi.id}:`, e.message);
+        }
+      }
+
+      // -- RETIRO EN BODEGA PAGADO DESDE LA WEB --
+      // Red de seguridad: si el cliente cierra el navegador después de pagar, el webhook crea el retiro.
+      // Comparte la función con warehouse-pickup/confirm y es idempotente por pago.
+      if (piType === 'WAREHOUSE_PICKUP_PAYMENT' && pi.metadata?.userId) {
+        try {
+          const { finalizeWarehousePickupPayment } = await import('@/lib/warehouse-pickup-payment');
+          const done: any = await finalizeWarehousePickupPayment(pi, 'webhook');
+          if (done.ok && done.created) console.log(`✅ Webhook creó el retiro ${done.shipmentId} (${pi.id})`);
+          if (!done.ok) console.error(`❌ Webhook WAREHOUSE_PICKUP_PAYMENT ${pi.id}: ${done.message}`);
+        } catch (e: any) {
+          console.error(`❌ Webhook WAREHOUSE_PICKUP_PAYMENT falló para ${pi.id}:`, e.message);
+        }
+      }
+
       // ── PAGOS DESDE LA APP: COTIZACIÓN Y ENVÍO ───────────────────────
       // Red de seguridad: si el teléfono pierde la conexión después de pagar,
       // el webhook registra el pago. Usa el mismo reclamo atómico que las

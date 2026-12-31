@@ -58,10 +58,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Selecciona al menos un paquete." }, { status: 400 });
     }
 
-    if (packageIds.length > 7) {
-        return NextResponse.json({ message: "Máximo 7 paquetes por envío." }, { status: 400 });
-    }
-
     // 🏢 Tenant filter
     const { getTenant } = await import('@/lib/tenant');
     const tenant = await getTenant(); 
@@ -94,7 +90,18 @@ const defaultAddress = await tx.address.findFirst({
     select: { country: true, countryCode: true }
 });
 
-const countryCode = (defaultAddress?.countryCode || defaultAddress?.country || user?.countryCode || 'GMC').toLowerCase();
+const requestedAddressId = typeof body?.shippingAddressId === 'string' ? body.shippingAddressId : null;
+const chosenAddress = requestedAddressId
+  ? await tx.address.findFirst({
+      where: { id: requestedAddressId, userId: userId },
+      select: { fullName: true, address: true, cityZip: true, city: true, country: true, countryCode: true, phone: true },
+    })
+  : null;
+const destAddress = chosenAddress || defaultAddress;
+const shippingAddressText = chosenAddress
+  ? `${chosenAddress.fullName} | ${chosenAddress.address}, ${chosenAddress.cityZip || chosenAddress.city}, ${chosenAddress.country} | Tel: ${chosenAddress.phone || 'N/A'}`
+  : null;
+const countryCode = (destAddress?.countryCode || destAddress?.country || user?.countryCode || 'GMC').toLowerCase();
       const masterTracking = `M-${countryCode}-${nanoid()}`;
 
       const initialStatus = (isAdmin && finalWeight) ? "EN_ALMACEN" : "SOLICITUD_CONSOLIDACION";
@@ -104,6 +111,7 @@ const countryCode = (defaultAddress?.countryCode || defaultAddress?.country || u
   gmcShipmentNumber: masterTracking,
   status: initialStatus,
   destinationCountryCode: countryCode,
+  ...(shippingAddressText ? { shippingAddress: shippingAddressText } : {}),
   userId: userId,
   weightLbs: finalWeight ? parseFloat(finalWeight) : undefined,
   lengthIn: finalDimensions?.length ? parseFloat(finalDimensions.length) : undefined,

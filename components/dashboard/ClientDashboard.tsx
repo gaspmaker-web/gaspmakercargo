@@ -5,11 +5,15 @@ import type { User } from 'next-auth';
 import type { Package, ConsolidatedShipment } from '@prisma/client';
 import AddressCard from '@/components/AddressCard';
 import VirtualMailboxCard from '@/components/VirtualMailboxCard';
+import InvoiceUploadButton from '@/components/dashboard/InvoiceUploadButton';
+import SinglePackageQuoteModal from '@/components/dashboard/SinglePackageQuoteModal';
+import ShippingAddressPicker from '@/components/dashboard/ShippingAddressPicker';
+import WarehousePickupModal from '@/components/dashboard/WarehousePickupModal';
 import Link from 'next/link'; 
 import { useRouter } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl'; 
 import { 
-    Gift, ArrowRight, Truck, FileText, Package as PackageIcon, 
+    Gift, ArrowRight, X as ClearIcon, Truck, FileText, Package as PackageIcon, 
     CreditCard, CheckCircle, AlertCircle, ChevronRight, 
     UploadCloud, Box, Scale, Calendar, Loader2, ChevronDown, ChevronUp, FileCheck,
     MapPin, Clock, DollarSign, X, Lock, AlertTriangle,
@@ -47,24 +51,6 @@ interface ClientDashboardProps {
   savedCards?: any[]; 
 }
 
-const TIME_SLOTS = [
-    { value: "09:00", label: "09:00 AM" },
-    { value: "09:30", label: "09:30 AM" },
-    { value: "10:00", label: "10:00 AM" },
-    { value: "10:30", label: "10:30 AM" },
-    { value: "11:00", label: "11:00 AM" },
-    { value: "11:30", label: "11:30 AM" },
-    { value: "12:00", label: "12:00 PM" },
-    { value: "12:30", label: "12:30 PM" },
-    { value: "13:00", label: "01:00 PM" },
-    { value: "13:30", label: "01:30 PM" },
-    { value: "14:00", label: "02:00 PM" },
-    { value: "14:30", label: "02:30 PM" },
-    { value: "15:00", label: "03:00 PM" },
-    { value: "15:30", label: "03:30 PM" },
-    { value: "16:00", label: "04:00 PM" },
-];
-
 export default function ClientDashboard({ 
     user, 
     packages, 
@@ -93,12 +79,10 @@ export default function ClientDashboard({
   const [isPickupModalOpen, setIsPickupModalOpen] = useState(false);
   const [isConsolidateModalOpen, setIsConsolidateModalOpen] = useState(false);
   const [consolidationEstimate, setConsolidationEstimate] = useState<{air?: number; ocean?: number; local?: number; handlingFee?: number; processingFeePct?: number; airProcessing?: number; oceanProcessing?: number; airTotal?: number; oceanTotal?: number} | null>(null);
-  const [isLoadingEstimate, setIsLoadingEstimate] = useState(false); 
+  const [isLoadingEstimate, setIsLoadingEstimate] = useState(false);
+  const [singleQuoteType, setSingleQuoteType] = useState<'AERIAL' | 'OCEAN' | null>(null);
+  const [shippingAddressId, setShippingAddressId] = useState<string | null>(null); 
   
-  const [pickupDate, setPickupDate] = useState("");
-  const [pickupTime, setPickupTime] = useState("");
-  const [isProcessingPickup, setIsProcessingPickup] = useState(false);
-  const [shippingEstimate, setShippingEstimate] = useState<any>(null);
   const [showPssBanner, setShowPssBanner] = useState(true);
 
   // 1. FILTRADO
@@ -120,6 +104,23 @@ export default function ClientDashboard({
 
   // ✈️ EVALUACIÓN AUTOMÁTICA PARA SERVICIO AÉREO
   const totalWeightInWarehouse = displayPackages.reduce((acc, p) => acc + (Number(p.weightLbs) || 0), 0);
+
+  // --- SELECCIONAR TODO (solo lo visible y sin bloqueados por deuda) ---
+  const selectableVisible = displayPackages.filter((p: any) => {
+      if (p.isBlocked) return false;
+      const q = trackingSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (p.carrierTrackingNumber || '').toLowerCase().includes(q) ||
+             (p.gmcTrackingNumber || '').toLowerCase().includes(q) ||
+             (p.description || '').toLowerCase().includes(q);
+  });
+  const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every((p: any) => selectedPkgs.includes(p.id));
+  const handleSelectAllVisible = () => {
+      const ids = selectableVisible.map((p: any) => p.id);
+      setSelectedPkgs(prev => allVisibleSelected
+          ? prev.filter(id => !ids.includes(id))
+          : Array.from(new Set([...prev, ...ids])));
+  };
   const isAerialReady = totalWeightInWarehouse >= 100;
 
   // --- LÓGICA DE SELECCIÓN ---
@@ -140,30 +141,11 @@ const selectedPackagesData = packages.filter(p => selectedPkgs.includes(p.id));
 const totalSelectedWeight = selectedPackagesData.reduce((acc, p) => acc + (Number(p.weightLbs) || 0), 0);
 const totalSelectedVolume = selectedPackagesData.reduce((acc, p) => acc + (Number(p.volumeCft) || 0), 0);
 
-useEffect(() => {
-    if (!totalSelectedWeight || !isPickupModalOpen) {
-        setShippingEstimate(null);
-        return;
-    }
-    // 📦 Usar dimensiones reales de los paquetes seleccionados
-    const maxLength = selectedPackagesData.reduce((max: number, p: any) => Math.max(max, Number(p.lengthIn) || 0), 0);
-    const maxWidth  = selectedPackagesData.reduce((max: number, p: any) => Math.max(max, Number(p.widthIn)  || 0), 0);
-    const sumHeight = selectedPackagesData.reduce((sum: number, p: any) => sum + (Number(p.heightIn) || 0), 0);
-    fetch(`/api/tenant/shipping-estimate?weight=${totalSelectedWeight}&length=${maxLength}&width=${maxWidth}&height=${sumHeight}`)
-        .then(r => r.json())
-        .then(data => setShippingEstimate(data.estimate))
-        .catch(() => setShippingEstimate(null));
-}, [totalSelectedWeight, isPickupModalOpen, selectedPackagesData]);
  // =========================================================================
   // 🚚 ACCIÓN 1: CONSOLIDAR / LOCAL DELIVERY / OCEAN
   // =========================================================================
   const handleConsolidateClick = async (type: 'AERIAL' | 'LOCAL' | 'OCEAN') => {
       if (selectedPkgs.length === 0) return;
-
-      if (selectedPkgs.length === 1) {
-          alert(t('alertConsolidateOne')); 
-          return;
-      }
 
       const isVip = planType === 'VIP_WHOLESALE';
 
@@ -187,6 +169,10 @@ useEffect(() => {
           return; 
       }
 
+      if (selectedPkgs.length === 1 && (type === 'AERIAL' || type === 'OCEAN')) {
+        setSingleQuoteType(type);
+        return;
+      }
       setConsolidationType(type);
       setConsolidationEstimate(null);
       setIsConsolidateModalOpen(true);
@@ -256,11 +242,12 @@ useEffect(() => {
           if (consolidationType === 'LOCAL') dynamicServiceType = 'LOCAL_DELIVERY';
           if (consolidationType === 'OCEAN') dynamicServiceType = 'OCEAN_CONSOLIDATION';
 
-          const res = await fetch('/api/shipments/create', { 
+          const res = await fetch('/api/consolidate', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                   packageIds: selectedPkgs,
+                  shippingAddressId,
                   type: dynamicServiceType, 
                   serviceType: dynamicServiceType 
               })
@@ -290,57 +277,6 @@ useEffect(() => {
     setIsPickupModalOpen(true);
   };
 
-  const handleSubmitPickup = async () => {
-      if (!pickupDate || !pickupTime) {
-          alert(t('alertSelectDate')); 
-          return;
-      }
-
-      const dateObj = new Date(pickupDate + "T" + pickupTime);
-      const day = dateObj.getDay(); 
-      const hour = parseInt(pickupTime.split(':')[0]);
-
-      if (day === 0 || day === 6) {
-          alert(t('alertWeekend')); 
-          return;
-      }
-
-      if (hour < 9 || hour >= 16) {
-          alert(t('alertBusinessHours')); 
-          return;
-      }
-
-      setIsProcessingPickup(true);
-
-      try {
-          const res = await fetch('/api/shipments/create', { 
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                  packageIds: selectedPkgs,
-                  type: 'WAREHOUSE_PICKUP', 
-                  scheduledDate: pickupDate,
-                  scheduledTime: pickupTime
-              })
-          });
-
-          if (res.ok) {
-              setIsPickupModalOpen(false);
-              setSelectedPkgs([]);
-              setPickupDate("");
-              setPickupTime("");
-              router.refresh(); 
-          } else {
-              const data = await res.json();
-              alert(data.message || t('errorGeneric'));
-          }
-      } catch (error) {
-          console.error(error);
-          alert(t('errorConnection'));
-      } finally {
-          setIsProcessingPickup(false);
-      }
-  };
 
   const totalStorageFee = selectedPackagesData.reduce((acc, p) => acc + (p.storageFee || 0), 0);
   
@@ -550,18 +486,17 @@ useEffect(() => {
                     <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
                         <Box className="text-gmc-dorado-principal" size={20}/> {t('packagesInWarehouse')}
                     </h2>
-                    {displayPackages.length > 1 && (
-                        <span className="hidden md:flex bg-blue-50 text-blue-600 px-2 py-1 rounded-full animate-pulse border border-blue-100">
-                            <ArrowRight size={14} />
-                        </span>
-                    )}
                 </div>
 
                 <div className="flex items-center gap-3">
-                    {displayPackages.length > 1 && (
-                        <span className="md:hidden text-blue-500 font-bold flex items-center animate-pulse">
-                            <ArrowRight size={18} />
-                        </span>
+                    {selectableVisible.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleSelectAllVisible(); }}
+                            className="text-sm font-bold text-blue-600 hover:text-blue-800 whitespace-nowrap"
+                        >
+                            {allVisibleSelected ? t('deselectAll') : t('selectAll')}
+                        </button>
                     )}
                     <div className="text-gray-400 hover:text-blue-600 transition-colors">
                         {isExpanded ? <ChevronUp size={20}/> : <ChevronDown size={20}/>}
@@ -618,7 +553,8 @@ useEffect(() => {
                             const isBlocked = pkg.isBlocked; 
                             
                             const isDocument = pkg.courier === 'Buzón Virtual' || (pkg.carrierTrackingNumber || '').startsWith('DOC-') || (pkg.gmcTrackingNumber || '').startsWith('GMC-DOC-');
-                            const missingInvoice = !pkg.invoiceUrl && !isDocument; 
+                            const missingInvoice = !pkg.invoiceUrl && !isDocument;
+                            const photoSrc = [(pkg as any).photoUrlMiami, (pkg as any).receiptUrl].find((u: any) => typeof u === 'string' && u.startsWith('http')) as string | undefined; 
                             
                             return (
                                 <div 
@@ -661,8 +597,8 @@ useEffect(() => {
                                     <div className="p-4 flex-1 flex flex-col gap-4">
                                         <div className="flex items-start gap-3">
                                             <div className="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center text-gray-400 shrink-0">
-                                                <PackageIcon size={20} />
-                                            </div>
+                                                    <PackageIcon size={20} />
+                                                </div>
                                             <div>
                                                 <h4 className="font-bold text-gray-800 leading-tight line-clamp-2">
                                                     {pkg.description || t('noDescription')}
@@ -674,6 +610,17 @@ useEffect(() => {
                                             </div>
                                         </div>
                                         
+                                        {photoSrc && (
+                                            <div className="w-full h-44 rounded-xl overflow-hidden bg-gray-900">
+                                                <img src={photoSrc} alt="" loading="lazy" className="w-full h-full object-cover" />
+                                            </div>
+                                        )}
+                                        {Number((pkg as any).declaredValue) > 0 && (
+                                            <div className="flex justify-between items-center text-sm">
+                                                <span className="flex items-center gap-2 text-gray-500"><DollarSign size={14} /> {t('declaredValueLabel')}</span>
+                                                <span className="font-bold text-gray-800">${Number((pkg as any).declaredValue).toFixed(2)}</span>
+                                            </div>
+                                        )}
                                         {(pkg.storageFee || 0) >= 1.00 && (
                                             <div className="bg-red-50 px-3 py-2 rounded text-xs text-red-600 font-bold flex justify-between items-center border border-red-100">
                                                 <span className="flex items-center gap-1"><AlertTriangle size={12}/> {t('storageFee')} ({pkg.daysInWarehouse} {t('days')})</span>
@@ -682,7 +629,10 @@ useEffect(() => {
                                         )}
                                         
 
-                                        <button 
+                                        {missingInvoice && !isBlocked ? (
+                                            <InvoiceUploadButton packageId={pkg.id} label={t('btnUploadInvoice')} uploadingLabel={t('invoiceUploading')} errorLabel={t('invoiceUploadError')} />
+                                        ) : (
+                                            <button 
                                             onClick={(e) => handlePackageAction(e, pkg)}
                                             className={`
                                                 mt-auto w-full py-2 px-3 border rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors
@@ -703,6 +653,7 @@ useEffect(() => {
                                                 <><FileCheck size={14} className="text-green-600"/> {t('btnInvoiceOK')}</>
                                             )}
                                         </button>
+                                        )}
                                     </div>
                                 </div>
                             );
@@ -779,60 +730,69 @@ useEffect(() => {
            BOTÓN FLOTANTE (BARRA DE ACCIÓN ENTERPRISE CON RESPONSIVE MOBILE)
            =================================================================== */}
         {selectedPkgs.length > 0 && (
-            <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-gasp-maker-dark-gray text-white p-1.5 pl-4 sm:px-5 sm:py-2.5 rounded-full shadow-2xl flex items-center gap-2 sm:gap-5 z-50 animate-in slide-in-from-bottom-6 border border-gray-700 w-[95%] sm:w-auto max-w-fit justify-between">
-                
-                <div className="flex flex-col sm:flex-row sm:items-center pr-2 sm:pr-0 shrink-0">
-                    <span className="text-sm font-bold whitespace-nowrap">
-                        {selectedPkgs.length} <span className="hidden sm:inline">{t('selectedCount')}</span>
-                    </span>
-                   <span className="text-[10px] sm:text-xs text-gmc-dorado-principal font-bold sm:ml-2 whitespace-nowrap">
-    {totalSelectedWeight.toFixed(1)} lbs
-    {totalSelectedVolume > 0 && (
-        <span className="ml-1.5 text-gray-400">· {totalSelectedVolume.toFixed(2)} ft³</span>
-    )}
-</span>
+            <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-xl bg-gasp-maker-dark-gray text-white rounded-3xl shadow-2xl border border-gray-700 p-4 animate-in slide-in-from-bottom-6">
+                <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 shrink-0 rounded-full bg-gmc-dorado-principal text-black font-extrabold text-lg flex items-center justify-center">{selectedPkgs.length}</div>
+                    <div className="flex-1 min-w-0">
+                        <p className="font-bold text-base leading-tight">{t('barSelected', { count: selectedPkgs.length })}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                            {totalSelectedWeight.toFixed(1)} lbs{totalSelectedVolume > 0 ? ' · ' + totalSelectedVolume.toFixed(2) + ' ft³' : ''}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setSelectedPkgs([])}
+                        aria-label={t('barClear')}
+                        className="p-2 rounded-full text-gray-400 hover:text-white hover:bg-gray-700 transition-colors"
+                    >
+                        <ClearIcon size={20} />
+                    </button>
                 </div>
-                
-                <div className="h-5 w-px bg-gray-600 hidden sm:block shrink-0"></div>
-                
-                <div className="flex items-center gap-1.5 sm:gap-2 pr-1 overflow-x-auto snap-x snap-mandatory [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none']">
-                    
-                    <button 
+
+                <div className={'mt-3 pt-3 border-t border-gray-700 grid gap-2 ' + ((user as any)?.isUSClient ? 'grid-cols-2' : 'grid-cols-3')}>
+                    <button
+                        type="button"
                         onClick={handleOpenPickupModal}
                         disabled={isConsolidating}
-                        className="snap-start shrink-0 bg-gray-700 hover:bg-gray-600 text-white px-3 sm:px-4 py-2 rounded-full text-[10px] sm:text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                        className="flex flex-col items-center gap-1.5 rounded-2xl bg-gray-700/60 hover:bg-gray-700 border border-gray-600 py-3 text-xs font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                       <MapPin size={14}/> {t('btnPickup')}
+                        <MapPin size={22} />
+                        {t('barPickup')}
                     </button>
 
-                                       {(user as any)?.isUSClient && <button 
-                        onClick={() => handleConsolidateClick('LOCAL')}
-                        disabled={isConsolidating}
-                        className="snap-start shrink-0 bg-black hover:bg-gray-800 border border-gray-600 text-white px-3 sm:px-4 py-2 rounded-full text-[10px] sm:text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                        <Truck size={14}/> {t.has('btnLocalDelivery') ? t('btnLocalDelivery') : 'LOCAL DELIVERY'}
-                    </button>}
-
-                                      {!(user as any)?.isUSClient && (
-                        <button 
-                            onClick={() => handleConsolidateClick('AERIAL')}
+                    {(user as any)?.isUSClient && (
+                        <button
+                            type="button"
+                            onClick={() => handleConsolidateClick('LOCAL')}
                             disabled={isConsolidating}
-                            className="snap-start shrink-0 bg-gmc-dorado-principal hover:bg-yellow-500 text-black px-3 sm:px-4 py-2 rounded-full text-[10px] sm:text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed whitespace-nowrap shadow-md"
+                            className="flex flex-col items-center gap-1.5 rounded-2xl bg-gray-700/60 hover:bg-gray-700 border border-gray-600 py-3 text-xs font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                         >
-                            {isConsolidating ? <Loader2 className="animate-spin" size={14} /> : <Plane size={14} />}
-                            {isConsolidating ? '...' : (t.has('btnConsolidateAir') ? t('btnConsolidateAir') : 'CONSOLIDATE AIR')}
+                            <Truck size={22} />
+                            {t('barLocal')}
                         </button>
                     )}
 
                     {!(user as any)?.isUSClient && (
-                        <button 
-                            onClick={() => handleConsolidateClick('OCEAN')}
-                            disabled={isConsolidating}
-                            className="snap-start shrink-0 bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-2 rounded-full text-[10px] sm:text-xs font-bold transition-colors flex items-center gap-1.5 disabled:opacity-70 disabled:cursor-not-allowed whitespace-nowrap shadow-md"
-                        >
-                            {isConsolidating ? <Loader2 className="animate-spin" size={14} /> : <Ship size={14} />}
-                            {isConsolidating ? '...' : (t.has('btnConsolidateOcean') ? t('btnConsolidateOcean') : 'Group on Pallet (Ocean)')}
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => handleConsolidateClick('AERIAL')}
+                                disabled={isConsolidating}
+                                className="flex flex-col items-center gap-1.5 rounded-2xl bg-amber-900/40 hover:bg-amber-900/60 border border-amber-700 text-amber-200 py-3 text-xs font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {isConsolidating ? <Loader2 className="animate-spin" size={22} /> : <Plane size={22} />}
+                                {t('barAir')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleConsolidateClick('OCEAN')}
+                                disabled={isConsolidating}
+                                className="flex flex-col items-center gap-1.5 rounded-2xl bg-blue-900/40 hover:bg-blue-900/60 border border-blue-700 text-blue-200 py-3 text-xs font-bold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                <Ship size={22} />
+                                {t('barOcean')}
+                            </button>
+                        </>
                     )}
                 </div>
             </div>
@@ -841,7 +801,16 @@ useEffect(() => {
         {/* ===================================================================
            MODAL DE CONSOLIDACIÓN Y LOCAL DELIVERY
            =================================================================== */}
-             {isConsolidateModalOpen && (
+             {singleQuoteType && selectedPackagesData.length === 1 && (
+          <SinglePackageQuoteModal
+            packageId={selectedPackagesData[0].id}
+            serviceType={singleQuoteType}
+            weightLbs={totalSelectedWeight}
+            volumeFt3={totalSelectedVolume}
+            onClose={() => setSingleQuoteType(null)}
+          />
+        )}
+        {isConsolidateModalOpen && (
             <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
                 <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
                     
@@ -915,6 +884,8 @@ useEffect(() => {
                             </div>
                         )}
 
+                        <ShippingAddressPicker selectedId={shippingAddressId} onSelect={(id) => setShippingAddressId(id)} />
+
                         {/* PACKAGES LIST */}
                         <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 max-h-32 overflow-y-auto">
                             <p className="text-xs font-bold text-gray-400 uppercase mb-2">{t.has('selectedPackagesList') ? t('selectedPackagesList') : 'Selected packages:'}</p>
@@ -960,124 +931,11 @@ useEffect(() => {
            MODAL DE PICKUP
            =================================================================== */}
         {isPickupModalOpen && (
-            <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
-                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
-                    
-                    <div className="bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center">
-                        <h3 className="font-bold text-gray-800 flex items-center gap-2">
-                            <Truck className="text-gmc-dorado-principal" size={20}/>
-                            {t('modalPickupTitle')}
-                        </h3>
-                        <button onClick={() => setIsPickupModalOpen(false)} className="text-gray-400 hover:text-red-500">
-                            <X size={24} />
-                        </button>
-                    </div>
-
-                    <div className="p-6">
-                        <p className="text-sm text-gray-500 mb-4">
-                            {t('modalPickupDesc')}
-                        </p>
-
-                        <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 mb-6 space-y-2">
-                            <div className="flex justify-between text-sm text-gray-600">
-                                <span>{t('feeStorage')}</span>
-                                <span className="font-bold">${totalStorageFee.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between text-sm text-gray-600">
-                                <span>{t('feeHandling')}</span>
-                                <span className="font-bold">${totalHandlingFee.toFixed(2)}</span>
-                            </div>
-                       <div className="border-t border-blue-200 pt-2 mt-2 flex justify-between text-base font-bold text-blue-800">
-    <span>{t('feeTotal')}</span>
-    <span>${grandTotalPickup.toFixed(2)}</span>
-</div>
-</div>
-
-{shippingEstimate && (
-    <div className="mb-6 p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-1.5">
-        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-            ✈️ {t('estIntlShipping')}
-        </p>
-        <div className="flex justify-between text-xs text-gray-600">
-            <span>{t('estFreight')} ({shippingEstimate.serviceType})</span>
-            <span>${shippingEstimate.freightCost.toFixed(2)}</span>
-        </div>
-        {shippingEstimate.insurance > 0 && (
-            <div className="flex justify-between text-xs text-gray-600">
-                <span>{t('estInsurance')} (3%)</span>
-                <span>+${shippingEstimate.insurance.toFixed(2)}</span>
-            </div>
-        )}
-        <div className="flex justify-between text-sm font-bold text-gray-800 border-t border-gray-200 pt-1.5">
-            <span>{t('estTotalPickupIntl')}</span>
-            <span>${(grandTotalPickup + shippingEstimate.total).toFixed(2)}</span>
-        </div>
-        <p className="text-[9px] text-gray-400 italic">
-            * {t('estDisclaimerPickup')}
-        </p>
-    </div>
-)}
-
-<div className="space-y-4">
-    <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('labelDate')}</label>
-                                <div className="relative">
-                                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={20}/>
-                                    <input 
-                                        type="date" 
-                                        className="w-full p-3 pl-10 border border-gray-200 rounded-xl text-base bg-white appearance-none font-medium text-gray-700 focus:ring-2 focus:ring-gmc-dorado-principal focus:border-transparent transition-all shadow-sm placeholder-gray-400"
-                                        min={new Date().toISOString().split('T')[0]}
-                                        value={pickupDate}
-                                        onChange={(e) => setPickupDate(e.target.value)}
-                                    />
-                                </div>
-                            </div>
-                            
-                            <div>
-                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">{t('labelTime')}</label>
-                                <div className="relative">
-                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
-                                        <Clock size={18} />
-                                    </div>
-                                    <select
-                                        className="w-full pl-10 pr-10 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-700 font-medium text-sm outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent appearance-none cursor-pointer transition-all hover:bg-white"
-                                        value={pickupTime}
-                                        onChange={(e) => setPickupTime(e.target.value)}
-                                    >
-                                        <option value="" disabled>-- : --</option>
-                                        {TIME_SLOTS.map((slot) => (
-                                            <option key={slot.value} value={slot.value}>
-                                                {slot.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
-                                        <ChevronDown size={16} />
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-
-                    <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
-                        <button 
-                            onClick={() => setIsPickupModalOpen(false)}
-                            className="px-4 py-2 text-gray-600 font-bold text-sm hover:bg-gray-100 rounded-lg transition-colors"
-                        >
-                            {t('btnCancel')}
-                        </button>
-                        <button 
-                            onClick={handleSubmitPickup}
-                            disabled={isProcessingPickup}
-                            className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg font-bold text-sm shadow-md flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
-                        >
-                            {isProcessingPickup ? <Loader2 className="animate-spin" size={16}/> : <CheckCircle size={16}/>}
-                            {isProcessingPickup ? '...' : t('btnConfirmAppt')}
-                        </button>
-                    </div>
-                </div>
-            </div>
+            <WarehousePickupModal
+                packageIds={selectedPkgs}
+                onClose={() => setIsPickupModalOpen(false)}
+                onDone={() => { setIsPickupModalOpen(false); setSelectedPkgs([]); router.refresh(); }}
+            />
         )}
 
       </div>

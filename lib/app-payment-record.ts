@@ -12,7 +12,7 @@ export async function buildAppPaymentRecord(opts: {
   prisma: any;
   pi: Stripe.PaymentIntent;
   userId: string;
-  source: 'app_quote' | 'app_shipment';
+  source: 'app_quote' | 'app_shipment' | 'web_single_shipment';
   received: Record<string, unknown>;
 }) {
   const { prisma, pi, userId, source, received } = opts;

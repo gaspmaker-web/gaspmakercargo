@@ -59,7 +59,7 @@ const consolidaciones = consolidacionesDB.filter(c => {
         c.gmcShipmentNumber?.startsWith('PICKUP');
     if (isPickup) return true; // Siempre mostrar Store Pickups
     const cantidadDePaquetes = c.packages?.length || 0;
-    if (cantidadDePaquetes <= 1) {
+    if (cantidadDePaquetes <= 1 && c.status !== 'PENDIENTE_ZELLE') {
         return false; 
     }
     return true; 

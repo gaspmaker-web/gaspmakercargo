@@ -75,6 +75,54 @@ export async function POST(req: Request) {
     });
     if (claim.count === 0) return NextResponse.json({ success: true }); // ya estaba confirmado
 
+    // Paquete suelto pagado por Zelle desde el modal de un paquete: pasa a despacho igual que con tarjeta.
+    // Solo si es un único paquete que nunca se procesó (las facturas de consolidación no entran aquí).
+    try {
+      const singlePkgs = await prisma.package.findMany({
+        where: { consolidatedShipmentId: consolidationId },
+        select: { id: true, status: true },
+      });
+      if (consolidation.serviceType !== 'PICKUP' && singlePkgs.length === 1 && ['RECIBIDO_MIAMI', 'EN_ALMACEN'].includes(singlePkgs[0].status)) {
+        await prisma.$transaction([
+          prisma.consolidatedShipment.update({ where: { id: consolidationId }, data: { status: 'EN_PROCESO_ENVIO' } }),
+          prisma.package.update({
+            where: { id: singlePkgs[0].id },
+            data: {
+              status: 'EN_PROCESO_ENVIO',
+              stripePaymentId: `zelle:${consolidationId}`,
+              shippingTotalPaid: received,
+              selectedCourier: consolidation.selectedCourier,
+              courierService: consolidation.courierService,
+              easypostRateId: consolidation.easypostRateId,
+              easypostShipmentId: consolidation.easypostShipmentId,
+              shippingAddress: consolidation.shippingAddress,
+            },
+          }),
+        ]);
+      }
+    } catch (e) {
+      console.error('[confirm-zelle] no se pudo pasar el paquete suelto a despacho', consolidationId, e);
+    }
+
+    // Retiro en bodega pagado por Zelle: los paquetes pasan a esperar el retiro, igual que al pagar con tarjeta.
+    // Solo toca paquetes que siguen en bodega; los retiros viejos (ya en PENDIENTE_RETIRO) no cambian.
+    if (consolidation.serviceType === 'PICKUP') {
+      try {
+        await prisma.package.updateMany({
+          where: { consolidatedShipmentId: consolidationId, status: { in: ['RECIBIDO_MIAMI', 'EN_ALMACEN'] } },
+          data: {
+            status: 'PENDIENTE_RETIRO',
+            selectedCourier: 'CLIENTE_RETIRO',
+            courierService: consolidation.courierService,
+            storageDebt: 0,
+            storagePaidUntil: new Date(),
+          },
+        });
+      } catch (e) {
+        console.error('[confirm-zelle] no se pudo dejar el retiro en espera', consolidationId, e);
+      }
+    }
+
     // 💰🎟️ Cerrar billetera + historial y canje del código
     const walletShortfall = walletUsed > 0 && Number(consolidation.user?.walletBalance || 0) < walletUsed;
     const { settleDiscounts } = await import('@/lib/payment-discounts');

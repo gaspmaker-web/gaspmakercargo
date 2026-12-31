@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     const userId = session?.user?.id
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { billIds, subtotal, promoCode, useWallet, expectedAmount, selectedCourier, courierService } = await req.json()
+    const { billIds, subtotal, promoCode, useWallet, expectedAmount, selectedCourier, courierService, scope } = await req.json()
     const base = round2(Number(subtotal))
     if (!Array.isArray(billIds) || billIds.length === 0 || !(base > 0)) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
@@ -34,7 +34,8 @@ export async function POST(req: Request) {
       subtotal: base,
       promoCode: promoCode || null,
       useWallet: useWallet === true,
-      scope: 'SHIPPING',
+      // Parámetro opcional: el retiro en bodega usa PICKUP. Sin él, todo sigue igual (SHIPPING).
+      scope: scope === 'PICKUP' ? 'PICKUP' : 'SHIPPING',
       feeIncluded: false,
     })
     if (!discounts.ok) {
