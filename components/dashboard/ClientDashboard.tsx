@@ -812,10 +812,10 @@ const totalSelectedVolume = selectedPackagesData.reduce((acc, p) => acc + (Numbe
         )}
         {isConsolidateModalOpen && (
             <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in">
-                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
                     
                     {/* HEADER */}
-                    <div className="bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center">
+                    <div className="shrink-0 bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center">
                         <h3 className="font-bold text-gray-800 flex items-center gap-2">
                             {consolidationType === 'LOCAL' ? (
                                 <><Truck className="text-black" size={20}/> {t.has('requestLocalDelivery') ? t('requestLocalDelivery') : 'Request Local Delivery'}</>
@@ -830,7 +830,7 @@ const totalSelectedVolume = selectedPackagesData.reduce((acc, p) => acc + (Numbe
                         </button>
                     </div>
 
-                    <div className="p-5 space-y-4">
+                    <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
                         {/* SUMMARY ROW */}
                         <div className="flex items-center justify-between">
                             <div>
@@ -913,7 +913,7 @@ const totalSelectedVolume = selectedPackagesData.reduce((acc, p) => acc + (Numbe
                     </div>
 
                     {/* FOOTER */}
-                    <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                    <div className="shrink-0 p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
                         <button onClick={() => setIsConsolidateModalOpen(false)} className="px-4 py-2 text-gray-600 font-bold text-sm hover:bg-gray-100 rounded-lg transition-colors">
                             {t('cancel')}
                         </button>
