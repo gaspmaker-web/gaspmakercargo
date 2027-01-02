@@ -3,7 +3,7 @@ import prisma from '@/lib/prisma';
 import { stripe } from '@/lib/stripe';
 import { redirect } from 'next/navigation';
 import PackageDetailClient from '@/components/PackageDetailClient';
-import StorageLockScreen from '@/components/client/StorageLockScreen';
+import { buildStorageDebtQuote } from '@/lib/storage-debt';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, CheckCircle, Calendar, User, Camera, PenTool, Box, Truck } from 'lucide-react';
@@ -118,18 +118,13 @@ export default async function PackageDetailPage({ params }: Props) {
       }
   }
 
-  if (storageDebt >= 1.00) { 
-      return (
-        <StorageLockScreen 
-            pkg={pkg}
-            daysInWarehouse={daysInWarehouse}
-            overdueDays={overdueDays}
-            cubicFeet={cubicFeet}
-            storageDebt={storageDebt}
-            storageFreeDays={STORAGE_FREE_DAYS}
-            paymentMethods={paymentMethods}
-        />
-      );
+  // La deuda de almacenaje la calcula el servidor (tarifas de la base de datos y umbral storage_block_threshold).
+  // Si este paquete está bloqueado, el pago se hace en Pending Bills, igual que en la app.
+  const storageQuote: any = await buildStorageDebtQuote(session.user.id);
+  if (!storageQuote.ok) {
+    console.error(`storage-debt quote: ${storageQuote.code} ${storageQuote.message}`);
+  } else if (storageQuote.packageIds.includes(pkg.id)) {
+    redirect(`/${params.locale}/dashboard-cliente/pagar-facturas`);
   }
 
   // =================================================================================

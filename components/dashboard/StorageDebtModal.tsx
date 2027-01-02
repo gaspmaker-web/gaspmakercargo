@@ -197,6 +197,7 @@ export default function StorageDebtModal({ onClose, onDone }: { onClose: () => v
     body = (
       <div className="space-y-5">
         <p className="text-xs text-gray-600">{t('sdNote')}</p>
+        <p className="text-xs text-gray-500">{t('sdDailyNote')}</p>
 
         <div className="rounded-xl border border-gray-200 divide-y divide-gray-100">
           {quote.lines.map(l => (
